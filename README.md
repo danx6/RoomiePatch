@@ -90,7 +90,7 @@ Production URL: https://roomiepatch.my
 - Operating System: Ubuntu Server 24.04 LTS
 - Web Server: Nginx
 - Backend: PHP 8.3 with PHP-FPM
-- Database: MySQL Community Server
+- Database: PostgreSQL
 - SSL/TLS: Let's Encrypt (Certbot)
 
 ## License
