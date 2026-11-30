@@ -1,0 +1,22 @@
+# Production additions for the Azure VM. Used together with docker-compose.yml:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+# Only the differences from local development are listed here; everything else
+# (images, health checks, database volume) comes from docker-compose.yml.
+
+services:
+
+  php:
+    volumes: !override
+      # Code is read-only in production; only the uploads folder can be written
+      - ./:/var/www/roomiepatch:ro
+      - ./uploads:/var/www/roomiepatch/uploads
+
+  nginx:
+    ports: !override
+      - "80:80"     # http  -> redirected to https by prod.conf
+      - "443:443"   # https
+    volumes: !override
+      - ./:/var/www/roomiepatch:ro
+      - ./docker/nginx/prod.conf:/etc/nginx/conf.d/default.conf:ro
+      # HTTPS certificates from Certbot on the VM (Let's Encrypt), read-only
+      - /etc/letsencrypt:/etc/letsencrypt:ro

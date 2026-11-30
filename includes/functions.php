@@ -2,7 +2,8 @@
 // Small helper functions used across the site.
 
 // Web address of the project folder. Change this if the folder name changes.
-define('BASE_URL', '/roomiepatch/');
+// The live server serves the app at the domain root, so it sets APP_BASE_URL=/ (see docker-compose.prod.yml).
+define('BASE_URL', getenv('APP_BASE_URL') ?: '/roomiepatch/');
 
 // Link to a CSS/JS file with its last-changed time added, e.g. assets/js/main.js?v=1731100000
 // so browsers load the new version after the file changes instead of an old cached copy.

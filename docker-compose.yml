@@ -40,6 +40,8 @@ services:
       DB_NAME: ${POSTGRES_DB}
       DB_USER: ${POSTGRES_USER}
       DB_PASSWORD: ${POSTGRES_PASSWORD}
+      # Path the app's links start with (includes/functions.php). Local: /roomiepatch/
+      APP_BASE_URL: ${APP_BASE_URL:-/roomiepatch/}
     volumes:
       # Your project folder, live: edit code on Windows and refresh the browser
       - ./:/var/www/roomiepatch
