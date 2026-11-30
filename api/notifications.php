@@ -18,22 +18,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     session_write_close();
 
     $stmt = $conn->prepare('UPDATE notifications SET is_read = 1 WHERE user_id = ? AND is_read = 0');
-    $stmt->bind_param('i', $user_id);
-    $stmt->execute();
+    $stmt->execute([$user_id]);
     json_out(['ok' => true]);
 }
 
 // ---------- Poll ----------
 session_write_close(); // read-only: release the session lock straight away
 
-// "since" must look like a MySQL date-time; anything else means "only from now on"
+// "since" must look like a database date-time (YYYY-MM-DD HH:MM:SS); anything else means "only from now on"
 $since = get_text('since', 19);
 if (!preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $since)) {
     $since = date('Y-m-d H:i:s');
 }
 
 // Database time now, sent back so the next poll asks from here
-$now = $conn->query('SELECT NOW() AS t')->fetch_assoc()['t'];
+$now = $conn->query("SELECT date_trunc('second', LOCALTIMESTAMP) AS t")->fetch()['t'];
 
 // Only MY notifications that are new or were moved to the top since the last poll
 $stmt = $conn->prepare('SELECT notification_id, type, message, is_read, created_at
@@ -41,11 +40,10 @@ $stmt = $conn->prepare('SELECT notification_id, type, message, is_read, created_
                         WHERE user_id = ? AND created_at >= ?
                         ORDER BY created_at ASC, notification_id ASC
                         LIMIT 10');
-$stmt->bind_param('is', $user_id, $since);
-$stmt->execute();
+$stmt->execute([$user_id, $since]);
 
 $items = [];
-foreach ($stmt->get_result() as $n) {
+foreach ($stmt as $n) {
     $items[] = [
         'id'   => (int) $n['notification_id'],
         'html' => render_partial(__DIR__ . '/../includes/notification_item.php', ['n' => $n]),
@@ -60,17 +58,15 @@ if ($shown) {
     $placeholders = implode(',', array_fill(0, count($shown), '?'));
     $stmt = $conn->prepare("SELECT notification_id FROM notifications
                             WHERE user_id = ? AND is_read = 0 AND notification_id IN ($placeholders)");
-    $stmt->bind_param('i' . str_repeat('i', count($shown)), $user_id, ...$shown);
-    $stmt->execute();
-    foreach ($stmt->get_result() as $row) {
+    $stmt->execute(array_merge([$user_id], $shown));
+    foreach ($stmt as $row) {
         $still_unread[] = (int) $row['notification_id'];
     }
 }
 
 $stmt = $conn->prepare('SELECT COUNT(*) AS total FROM notifications WHERE user_id = ? AND is_read = 0');
-$stmt->bind_param('i', $user_id);
-$stmt->execute();
-$unread = (int) $stmt->get_result()->fetch_assoc()['total'];
+$stmt->execute([$user_id]);
+$unread = (int) $stmt->fetch()['total'];
 
 json_out([
     'ok'           => true,

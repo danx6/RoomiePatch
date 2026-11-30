@@ -16,9 +16,8 @@ $meetup_id = (int) post_text('meetup_id');
 $decision = post_text('decision');
 
 $stmt = $conn->prepare('SELECT meetup_id, requester_id, recipient_id, status FROM meetup_requests WHERE meetup_id = ?');
-$stmt->bind_param('i', $meetup_id);
-$stmt->execute();
-$meetup = $stmt->get_result()->fetch_assoc();
+$stmt->execute([$meetup_id]);
+$meetup = $stmt->fetch();
 
 // Only the student who received the request can answer it, and only once
 if (!$meetup || (int) $meetup['recipient_id'] !== $my_id) {
@@ -42,8 +41,7 @@ $new_status = $decision === 'accept' ? 'Accepted' : 'Rejected';
 
 // "AND status = Pending" stops a double click from answering twice
 $stmt = $conn->prepare("UPDATE meetup_requests SET status = ? WHERE meetup_id = ? AND status = 'Pending'");
-$stmt->bind_param('si', $new_status, $meetup_id);
-$stmt->execute();
+$stmt->execute([$new_status, $meetup_id]);
 
 // Tell the student who sent the request
 add_notification(

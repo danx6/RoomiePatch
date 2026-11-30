@@ -13,16 +13,16 @@ $tab = get_text('tab') === 'handled' ? 'handled' : 'pending';
 
 // Counts for the tab labels
 $counts = $conn->query("
-    SELECT SUM(status = 'Pending') AS pending, SUM(status <> 'Pending') AS handled FROM reports
-")->fetch_assoc();
+    SELECT COUNT(*) FILTER (WHERE status = 'Pending') AS pending, COUNT(*) FILTER (WHERE status <> 'Pending') AS handled FROM reports
+")->fetch();
 $pending_count = (int) $counts['pending'];
 $handled_count = (int) $counts['handled'];
 
 // Pending: oldest first, so nothing waits too long. Handled: newest first.
 if ($tab === 'pending') {
-    $reports = $conn->query(REPORT_LIST_SQL . " WHERE r.status = 'Pending' ORDER BY r.created_at ASC");
+    $reports = $conn->query(REPORT_LIST_SQL . " WHERE r.status = 'Pending' ORDER BY r.created_at ASC")->fetchAll();
 } else {
-    $reports = $conn->query(REPORT_LIST_SQL . " WHERE r.status <> 'Pending' ORDER BY r.created_at DESC");
+    $reports = $conn->query(REPORT_LIST_SQL . " WHERE r.status <> 'Pending' ORDER BY r.created_at DESC")->fetchAll();
 }
 ?>
 
@@ -34,7 +34,7 @@ if ($tab === 'pending') {
 
     <?php show_flash(); ?>
 
-    <?php $repo_waiting = (int) $conn->query("SELECT COUNT(*) FROM repository_entries WHERE status = 'Pending'")->fetch_row()[0]; ?>
+    <?php $repo_waiting = (int) $conn->query("SELECT COUNT(*) FROM repository_entries WHERE status = 'Pending'")->fetchColumn(); ?>
     <a class="repo-dash-link" href="<?= BASE_URL ?>admin/repository.php">
         <?= icon('book', 20) ?>
         <span><strong>Knowledge Repository</strong> <?= $repo_waiting ?> <?= $repo_waiting === 1 ? 'submission is' : 'submissions are' ?> waiting for technician evaluation</span>
@@ -54,7 +54,7 @@ if ($tab === 'pending') {
     </div>
 
     <div class="report-list">
-        <?php if ($reports->num_rows === 0): ?>
+        <?php if (!$reports): ?>
             <div class="feed">
                 <div class="empty-state">
                     <?php if ($tab === 'pending'): ?>
@@ -67,9 +67,9 @@ if ($tab === 'pending') {
                 </div>
             </div>
         <?php else: ?>
-            <?php while ($report = $reports->fetch_assoc()): ?>
+            <?php foreach ($reports as $report): ?>
                 <?php include '../includes/report_item.php'; ?>
-            <?php endwhile; ?>
+            <?php endforeach; ?>
         <?php endif; ?>
     </div>
 </main>

@@ -31,9 +31,8 @@ $stmt = $conn->prepare("
     LEFT JOIN users rv ON rv.user_id = e.reviewed_by
     WHERE e.status = ?
     ORDER BY $order");
-$stmt->bind_param('s', $status);
-$stmt->execute();
-$entries = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+$stmt->execute([$status]);
+$entries = $stmt->fetchAll();
 ?>
 
 <main class="content">

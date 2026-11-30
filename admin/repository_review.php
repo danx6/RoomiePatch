@@ -19,9 +19,8 @@ $stmt = $conn->prepare('
     LEFT JOIN posts p ON p.post_id = e.post_id
     LEFT JOIN categories cat ON cat.category_id = p.category_id
     WHERE e.entry_id = ?');
-$stmt->bind_param('i', $entry_id);
-$stmt->execute();
-$entry = $stmt->get_result()->fetch_assoc();
+$stmt->execute([$entry_id]);
+$entry = $stmt->fetch();
 
 if (!$entry) {
     set_flash('That submission does not exist.', 'error');

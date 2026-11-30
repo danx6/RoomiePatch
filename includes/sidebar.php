@@ -33,7 +33,7 @@ function nav_link($key, $href, $icon_name, $label, $active, $badge = null)
         <div class="nav-group">
             <?= nav_link('reports', 'admin/dashboard.php', 'flag', 'Reports', $active) ?>
             <?= nav_link('meetups', 'admin/meetups.php', 'meetup', 'Meetups', $active) ?>
-            <?php $repo_pending = (int) $conn->query("SELECT COUNT(*) FROM repository_entries WHERE status = 'Pending'")->fetch_row()[0]; ?>
+            <?php $repo_pending = (int) $conn->query("SELECT COUNT(*) FROM repository_entries WHERE status = 'Pending'")->fetchColumn(); ?>
             <?= nav_link('repository_admin', 'admin/repository.php', 'book', 'Knowledge Repository', $active, $repo_pending) ?>
             <?= nav_link('browse', 'student/browse.php', 'list', 'Browse Posts', $active) ?>
         </div>
@@ -52,7 +52,7 @@ function nav_link($key, $href, $icon_name, $label, $active, $badge = null)
         <h2 class="nav-heading">Categories</h2>
         <?php
         $categories = $conn->query('SELECT category_id, category_name FROM categories ORDER BY category_id');
-        while ($cat = $categories->fetch_assoc()):
+        while ($cat = $categories->fetch()):
         ?>
             <a class="nav-link nav-link-plain" href="<?= BASE_URL ?>student/browse.php?category=<?= (int) $cat['category_id'] ?>">
                 <?= e($cat['category_name']) ?>

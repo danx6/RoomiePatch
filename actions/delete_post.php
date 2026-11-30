@@ -15,9 +15,8 @@ $user_id = (int) $_SESSION['user_id'];
 $post_id = (int) post_text('post_id');
 
 $stmt = $conn->prepare('SELECT post_id, user_id, title FROM posts WHERE post_id = ?');
-$stmt->bind_param('i', $post_id);
-$stmt->execute();
-$post = $stmt->get_result()->fetch_assoc();
+$stmt->execute([$post_id]);
+$post = $stmt->fetch();
 
 if (!$post) {
     set_flash('That post no longer exists.', 'error');

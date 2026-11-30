@@ -20,7 +20,6 @@ if (isset($result['error'])) {
 
 // Back to the reply on its post page
 $stmt = $conn->prepare('SELECT post_id FROM replies WHERE reply_id = ?');
-$stmt->bind_param('i', $reply_id);
-$stmt->execute();
-$row = $stmt->get_result()->fetch_assoc();
+$stmt->execute([$reply_id]);
+$row = $stmt->fetch();
 redirect($row ? 'student/post.php?id=' . (int) $row['post_id'] . '#reply-' . $reply_id : 'student/browse.php');

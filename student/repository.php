@@ -15,33 +15,30 @@ $category = in_array(get_text('category'), REPO_CATEGORIES, true) ? get_text('ca
 $sorts = [
     'newest' => ['Newest first', 'e.published_at DESC, e.entry_id DESC'],
     'oldest' => ['Oldest first', 'e.published_at ASC, e.entry_id ASC'],
-    'az'     => ['A to Z', 'e.title ASC'],
-    'za'     => ['Z to A', 'e.title DESC'],
+    // LOWER() so "pip" and "PHP" sort together, ignoring upper/lower case
+    'az'     => ['A to Z', 'LOWER(e.title) ASC'],
+    'za'     => ['Z to A', 'LOWER(e.title) DESC'],
 ];
 $sort = array_key_exists(get_text('sort'), $sorts) ? get_text('sort') : 'newest';
 
 $where = [REPO_PUBLIC_SQL];
-$types = '';
 $params = [];
 if ($q !== '') {
-    // Titles, keywords, short description, problem and solution text
-    $where[] = '(e.title LIKE ? OR e.keywords LIKE ? OR e.summary LIKE ? OR e.problem LIKE ? OR e.solution LIKE ?)';
+    // Titles, keywords, short description, problem and solution text (ILIKE ignores case)
+    $where[] = '(e.title ILIKE ? OR e.keywords ILIKE ? OR e.summary ILIKE ? OR e.problem ILIKE ? OR e.solution ILIKE ?)';
     $like = '%' . like_escape($q) . '%';
-    $types .= 'sssss';
     array_push($params, $like, $like, $like, $like, $like);
 }
 
 // Counts per category (respecting the search), for the category chips
 $stmt = $conn->prepare('SELECT e.category, COUNT(*) AS n FROM repository_entries e WHERE ' . implode(' AND ', $where) . ' GROUP BY e.category');
-if ($types !== '') { $stmt->bind_param($types, ...$params); }
-$stmt->execute();
+$stmt->execute($params);
 $cat_counts = array_fill_keys(REPO_CATEGORIES, 0);
-foreach ($stmt->get_result() as $row) { $cat_counts[$row['category']] = (int) $row['n']; }
+foreach ($stmt as $row) { $cat_counts[$row['category']] = (int) $row['n']; }
 $all_count = array_sum($cat_counts);
 
 if ($category !== '') {
     $where[] = 'e.category = ?';
-    $types .= 's';
     $params[] = $category;
 }
 $stmt = $conn->prepare('
@@ -52,9 +49,8 @@ $stmt = $conn->prepare('
     LEFT JOIN users s ON s.user_id = e.solver_id
     WHERE ' . implode(' AND ', $where) . '
     ORDER BY ' . $sorts[$sort][1]);
-if ($types !== '') { $stmt->bind_param($types, ...$params); }
-$stmt->execute();
-$entries = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+$stmt->execute($params);
+$entries = $stmt->fetchAll();
 
 function repo_url($changes)
 {

@@ -17,7 +17,7 @@ if (!preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $since)) {
     $since = date('Y-m-d H:i:s');
 }
 
-$now = $conn->query('SELECT NOW() AS t')->fetch_assoc()['t'];
+$now = $conn->query("SELECT date_trunc('second', LOCALTIMESTAMP) AS t")->fetch()['t'];
 
 // The page is open, so new meetup notifications count as seen
 mark_meetup_notifications_read($conn, $my_id);

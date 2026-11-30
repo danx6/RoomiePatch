@@ -12,10 +12,9 @@ $profile_id = (int) get_text('id');
 $tab = get_text('tab') === 'help' ? 'help' : 'posts';
 
 // Only student profiles can be viewed (staff/admin accounts have no public profile)
-$stmt = $conn->prepare('SELECT user_id, username, bio FROM users WHERE user_id = ? AND role = "student"');
-$stmt->bind_param('i', $profile_id);
-$stmt->execute();
-$profile = $stmt->get_result()->fetch_assoc();
+$stmt = $conn->prepare("SELECT user_id, username, bio FROM users WHERE user_id = ? AND role = 'student'");
+$stmt->execute([$profile_id]);
+$profile = $stmt->fetch();
 
 $is_me = $profile && (int) $profile['user_id'] === $my_id;
 
@@ -32,30 +31,26 @@ if (!$profile) {
 
 // ---------- Counts ----------
 $stmt = $conn->prepare('SELECT COUNT(*) AS total FROM posts WHERE user_id = ?');
-$stmt->bind_param('i', $profile_id);
-$stmt->execute();
-$post_count = (int) $stmt->get_result()->fetch_assoc()['total'];
+$stmt->execute([$profile_id]);
+$post_count = (int) $stmt->fetch()['total'];
 
 $stmt = $conn->prepare('SELECT COUNT(*) AS total FROM replies WHERE user_id = ?');
-$stmt->bind_param('i', $profile_id);
-$stmt->execute();
-$reply_count = (int) $stmt->get_result()->fetch_assoc()['total'];
+$stmt->execute([$profile_id]);
+$reply_count = (int) $stmt->fetch()['total'];
 
 // Resolved help contributions = this user's replies that an author marked as resolved
 $stmt = $conn->prepare('SELECT COUNT(*) AS total FROM replies WHERE user_id = ? AND is_resolved = 1');
-$stmt->bind_param('i', $profile_id);
-$stmt->execute();
-$help_count = (int) $stmt->get_result()->fetch_assoc()['total'];
+$stmt->execute([$profile_id]);
+$help_count = (int) $stmt->fetch()['total'];
 
 // Reputation: the stored total (users.reputation) plus the recent label,
 // and the lifetime upvotes / downvotes received on this user's replies
 $rep_info = get_reputation_info($conn, [$profile_id]);
 $rep = $rep_info[$profile_id];
-$stmt = $conn->prepare("SELECT COALESCE(SUM(v.vote_type = 'upvote'), 0) AS ups, COALESCE(SUM(v.vote_type = 'downvote'), 0) AS downs
+$stmt = $conn->prepare("SELECT COUNT(*) FILTER (WHERE v.vote_type = 'upvote') AS ups, COUNT(*) FILTER (WHERE v.vote_type = 'downvote') AS downs
                         FROM reply_votes v JOIN replies r ON r.reply_id = v.reply_id WHERE r.user_id = ?");
-$stmt->bind_param('i', $profile_id);
-$stmt->execute();
-$vote_totals = $stmt->get_result()->fetch_assoc();
+$stmt->execute([$profile_id]);
+$vote_totals = $stmt->fetch();
 
 // ---------- List for the current tab ----------
 if ($tab === 'help') {
@@ -66,9 +61,8 @@ if ($tab === 'help') {
 } else {
     $stmt = $conn->prepare(POST_LIST_SQL . ' WHERE p.user_id = ? ORDER BY p.created_at DESC');
 }
-$stmt->bind_param('i', $profile_id);
-$stmt->execute();
-$posts = $stmt->get_result();
+$stmt->execute([$profile_id]);
+$posts = $stmt->fetchAll();
 
 $page_title = $profile['username'];
 $active = $is_me ? 'profile' : '';
@@ -156,7 +150,7 @@ $base = 'profile.php?id=' . $profile_id;
     </div>
 
     <div class="feed">
-        <?php if ($posts->num_rows === 0): ?>
+        <?php if (!$posts): ?>
             <div class="empty-state">
                 <?php if ($tab === 'help'): ?>
                     <strong>No resolved help yet</strong>
@@ -167,9 +161,9 @@ $base = 'profile.php?id=' . $profile_id;
                 <?php endif; ?>
             </div>
         <?php else: ?>
-            <?php while ($post = $posts->fetch_assoc()): ?>
+            <?php foreach ($posts as $post): ?>
                 <?php include '../includes/post_card.php'; ?>
-            <?php endwhile; ?>
+            <?php endforeach; ?>
         <?php endif; ?>
     </div>
 </main>

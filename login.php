@@ -24,9 +24,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         require_once 'config/db.php';
 
         $stmt = $conn->prepare('SELECT user_id, username, password, role FROM users WHERE login_id = ?');
-        $stmt->bind_param('s', $login_id);
-        $stmt->execute();
-        $user = $stmt->get_result()->fetch_assoc();
+        $stmt->execute([$login_id]);
+        $user = $stmt->fetch();
 
         // password_verify compares the typed password with the stored hash.
         if ($user && password_verify($password, $user['password'])) {

@@ -18,9 +18,8 @@ $stmt = $conn->prepare('
     JOIN users u ON u.user_id = p.user_id
     JOIN categories c ON c.category_id = p.category_id
     WHERE p.post_id = ?');
-$stmt->bind_param('i', $post_id);
-$stmt->execute();
-$post = $stmt->get_result()->fetch_assoc();
+$stmt->execute([$post_id]);
+$post = $stmt->fetch();
 
 if (!$post) {
     http_response_code(404);
@@ -63,10 +62,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif (mb_strlen($reply_content) > 5000) {
         $reply_error = 'Reply must be 5000 characters or fewer.';
     } else {
-        $stmt = $conn->prepare('INSERT INTO replies (post_id, user_id, content) VALUES (?, ?, ?)');
-        $stmt->bind_param('iis', $post_id, $user_id, $reply_content);
-        $stmt->execute();
-        $reply_id = $conn->insert_id;
+        $stmt = $conn->prepare('INSERT INTO replies (post_id, user_id, content) VALUES (?, ?, ?) RETURNING reply_id');
+        $stmt->execute([$post_id, $user_id, $reply_content]);
+        $reply_id = (int) $stmt->fetchColumn();
 
         // Tell the post author, unless they replied to their own post
         if (!$is_author) {
@@ -88,16 +86,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 // for this post count as seen
 if ($is_author) {
     $link_like = 'student/post.php?id=' . $post_id . '#%';
-    $stmt = $conn->prepare('UPDATE notifications SET is_read = 1 WHERE user_id = ? AND type = "reply" AND link LIKE ?');
-    $stmt->bind_param('is', $user_id, $link_like);
-    $stmt->execute();
+    $stmt = $conn->prepare("UPDATE notifications SET is_read = 1 WHERE user_id = ? AND type = 'reply' AND link LIKE ?");
+    $stmt->execute([$user_id, $link_like]);
 }
 
 // ---------- Load images and replies ----------
 $stmt = $conn->prepare('SELECT image_path FROM post_images WHERE post_id = ? ORDER BY image_id');
-$stmt->bind_param('i', $post_id);
-$stmt->execute();
-$images = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+$stmt->execute([$post_id]);
+$images = $stmt->fetchAll();
 
 // The resolved reply goes first, then the rest oldest to newest, like a conversation.
 // Each reply comes with its vote score and the viewer's own vote.

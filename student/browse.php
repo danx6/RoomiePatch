@@ -17,7 +17,7 @@ $category = (int) get_text('category');
 $device   = in_array(get_text('device'), DEVICE_OPTIONS, true) ? get_text('device') : '';
 $tag      = get_text('tag', 50);
 
-$categories = $conn->query('SELECT category_id, category_name FROM categories ORDER BY category_id')->fetch_all(MYSQLI_ASSOC);
+$categories = $conn->query('SELECT category_id, category_name FROM categories ORDER BY category_id')->fetchAll();
 
 // Ignore a category ID that does not exist
 $category_name = '';
@@ -32,63 +32,56 @@ if ($category_name === '') {
 
 // ---------- 2. Build the WHERE conditions (prepared statement placeholders) ----------
 $where  = [];   // SQL pieces, joined with AND
-$types  = '';   // bind_param types, e.g. 'sss'
 $params = [];   // values for the ? placeholders
 
+// ILIKE = LIKE that ignores upper/lower case, so "WiFi" also finds "wifi"
 if ($q !== '') {
-    $where[] = '(p.title LIKE ? OR p.description LIKE ? OR p.tags LIKE ?)';
+    $where[] = '(p.title ILIKE ? OR p.description ILIKE ? OR p.tags ILIKE ?)';
     $like = '%' . like_escape($q) . '%';
-    $types .= 'sss';
     array_push($params, $like, $like, $like);
 }
 if ($category > 0) {
     $where[] = 'p.category_id = ?';
-    $types .= 'i';
     $params[] = $category;
 }
 if ($device !== '') {
     $where[] = 'p.device_os = ?';
-    $types .= 's';
     $params[] = $device;
 }
 if ($tag !== '') {
     // Tags are stored like "wifi, driver, laptop". Wrapping them in commas
     // lets us match a whole tag, so "wifi" does not also match "wifi6".
-    $where[] = "CONCAT(',', REPLACE(p.tags, ', ', ','), ',') LIKE ?";
-    $types .= 's';
+    $where[] = "CONCAT(',', REPLACE(p.tags, ', ', ','), ',') ILIKE ?";
     $params[] = '%,' . like_escape($tag) . ',%';
 }
 
 // The Resolved tab only lists posts resolved in the last RESOLVED_VISIBLE_DAYS days.
 // Older resolved posts are not deleted; they are just no longer listed here.
-$recent_resolved_sql = "p.status = 'Resolved' AND p.resolved_at >= NOW() - INTERVAL " . RESOLVED_VISIBLE_DAYS . ' DAY';
+$recent_resolved_sql = "p.status = 'Resolved' AND p.resolved_at >= NOW() - INTERVAL '" . RESOLVED_VISIBLE_DAYS . " days'";
 
 // ---------- 3. Count Open and (recently) Resolved posts for the tab labels ----------
-$count_sql = "SELECT COALESCE(SUM(p.status = 'Open'), 0) AS open_total,
-                     COALESCE(SUM($recent_resolved_sql), 0) AS resolved_total
+$count_sql = "SELECT COUNT(*) FILTER (WHERE p.status = 'Open') AS open_total,
+                     COUNT(*) FILTER (WHERE $recent_resolved_sql) AS resolved_total
               FROM posts p"
     . ($where ? ' WHERE ' . implode(' AND ', $where) : '');
 $stmt = $conn->prepare($count_sql);
-if ($types !== '') {
-    $stmt->bind_param($types, ...$params);
-}
-$stmt->execute();
-$row = $stmt->get_result()->fetch_assoc();
+$stmt->execute($params);
+$row = $stmt->fetch();
 $counts = ['Open' => (int) $row['open_total'], 'Resolved' => (int) $row['resolved_total']];
 
 // ---------- 4. Load the posts for the current tab, newest first ----------
 $list_where = array_merge($where, ['p.status = ?']);
 if ($status === 'Resolved') {
-    $list_where[] = 'p.resolved_at >= NOW() - INTERVAL ' . RESOLVED_VISIBLE_DAYS . ' DAY';
+    $list_where[] = "p.resolved_at >= NOW() - INTERVAL '" . RESOLVED_VISIBLE_DAYS . " days'";
 }
 $stmt = $conn->prepare(POST_LIST_SQL . ' WHERE ' . implode(' AND ', $list_where) . ' ORDER BY p.created_at DESC');
-$stmt->bind_param($types . 's', ...array_merge($params, [$status]));
-$stmt->execute();
-$posts = $stmt->get_result();
+$stmt->execute(array_merge($params, [$status]));
+$posts = $stmt->fetchAll();
 
 // ---------- 5. Popular tags for the right column ----------
 $tag_counts = [];
-foreach ($conn->query('SELECT tags FROM posts') as $row) {
+// ORDER BY so tags with the same count always appear in the same order
+foreach ($conn->query('SELECT tags FROM posts ORDER BY post_id') as $row) {
     foreach (tag_list($row['tags']) as $t) {
         $key = strtolower($t);
         $tag_counts[$key] = ($tag_counts[$key] ?? 0) + 1;
@@ -196,7 +189,7 @@ $has_filters = $q !== '' || $category > 0 || $device !== '' || $tag !== '';
     <?php endif; ?>
 
     <div class="feed">
-        <?php if ($posts->num_rows === 0 && $status === 'Open' && $q !== ''): ?>
+        <?php if (!$posts && $status === 'Open' && $q !== ''): ?>
             <?php // A search found no open questions: suggest the repository, keeping the same keywords ?>
             <div class="search-repo-hint">
                 <span class="search-repo-hint-icon"><?= icon('book', 22) ?></span>
@@ -209,7 +202,7 @@ $has_filters = $q !== '' || $category > 0 || $device !== '' || $tag !== '';
                     </a>
                 </div>
             </div>
-        <?php elseif ($posts->num_rows === 0): ?>
+        <?php elseif (!$posts): ?>
             <div class="empty-state">
                 <?php if ($has_filters): ?>
                     <strong>No <?= $status === 'Open' ? 'open' : 'resolved' ?> questions match</strong>
@@ -224,9 +217,9 @@ $has_filters = $q !== '' || $category > 0 || $device !== '' || $tag !== '';
                 <?php endif; ?>
             </div>
         <?php else: ?>
-            <?php while ($post = $posts->fetch_assoc()): ?>
+            <?php foreach ($posts as $post): ?>
                 <?php include '../includes/post_card.php'; ?>
-            <?php endwhile; ?>
+            <?php endforeach; ?>
         <?php endif; ?>
     </div>
 </main>

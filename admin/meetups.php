@@ -28,12 +28,12 @@ $sql = 'SELECT m.*, req.username AS requester_name, rec.username AS recipient_na
         JOIN users rec ON rec.user_id = m.recipient_id';
 if ($status !== '') {
     $stmt = $conn->prepare($sql . ' WHERE m.status = ? ORDER BY m.created_at DESC');
-    $stmt->bind_param('s', $status);
+    $stmt->execute([$status]);
 } else {
     $stmt = $conn->prepare($sql . ' ORDER BY m.created_at DESC');
+    $stmt->execute();
 }
-$stmt->execute();
-$meetups = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+$meetups = $stmt->fetchAll();
 
 $profile_url = BASE_URL . 'student/profile.php?id=';
 ?>

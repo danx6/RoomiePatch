@@ -10,17 +10,15 @@ $notification_id = (int) get_text('id');
 
 // Only the owner's own notifications can be opened
 $stmt = $conn->prepare('SELECT link FROM notifications WHERE notification_id = ? AND user_id = ?');
-$stmt->bind_param('ii', $notification_id, $user_id);
-$stmt->execute();
-$notification = $stmt->get_result()->fetch_assoc();
+$stmt->execute([$notification_id, $user_id]);
+$notification = $stmt->fetch();
 
 if (!$notification) {
     redirect('student/dashboard.php');
 }
 
 $stmt = $conn->prepare('UPDATE notifications SET is_read = 1 WHERE notification_id = ?');
-$stmt->bind_param('i', $notification_id);
-$stmt->execute();
+$stmt->execute([$notification_id]);
 
 // Links are always pages inside the student area (e.g. student/post.php?id=3#reply-5).
 // Checking this means a notification can never send someone to another website.

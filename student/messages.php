@@ -33,9 +33,8 @@ if ($other_id > 0) {
         WHERE ((sender_id = ? AND receiver_id = ? AND sender_deleted = 0)
             OR (sender_id = ? AND receiver_id = ? AND receiver_deleted = 0))
         ORDER BY message_id ASC');
-    $stmt->bind_param('iiii', $my_id, $other_id, $other_id, $my_id);
-    $stmt->execute();
-    $chat = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+    $stmt->execute([$my_id, $other_id, $other_id, $my_id]);
+    $chat = $stmt->fetchAll();
 }
 
 $conversations = get_conversations($conn, $my_id);

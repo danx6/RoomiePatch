@@ -13,3 +13,6 @@ uploads/messages/*
 Thumbs.db
 desktop.ini
 .DS_Store
+
+# Local database password (see config/db.php)
+config/db.local.php

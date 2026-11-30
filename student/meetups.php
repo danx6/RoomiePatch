@@ -15,7 +15,7 @@ mark_meetup_notifications_read($conn, $my_id);
 
 $counts = get_meetup_counts($conn, $my_id);
 $meetups = get_meetups($conn, $my_id, $tab);
-$since = $conn->query('SELECT NOW() AS t')->fetch_assoc()['t'];
+$since = $conn->query("SELECT date_trunc('second', LOCALTIMESTAMP) AS t")->fetch()['t'];
 
 $page_title = 'Meetup Requests';
 $active = 'meetups';

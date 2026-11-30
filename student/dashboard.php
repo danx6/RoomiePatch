@@ -12,13 +12,12 @@ include '../includes/header.php';
 $user_id = (int) $_SESSION['user_id'];
 
 // 10 newest questions from all students
-$recent_posts = $conn->query(POST_LIST_SQL . ' ORDER BY p.created_at DESC LIMIT 10');
+$recent_posts = $conn->query(POST_LIST_SQL . ' ORDER BY p.created_at DESC LIMIT 10')->fetchAll();
 
 // This student's own questions that are still open
-$stmt = $conn->prepare('SELECT post_id, title, created_at FROM posts WHERE user_id = ? AND status = "Open" ORDER BY created_at DESC LIMIT 5');
-$stmt->bind_param('i', $user_id);
-$stmt->execute();
-$my_open = $stmt->get_result();
+$stmt = $conn->prepare("SELECT post_id, title, created_at FROM posts WHERE user_id = ? AND status = 'Open' ORDER BY created_at DESC LIMIT 5");
+$stmt->execute([$user_id]);
+$my_open = $stmt->fetchAll();
 ?>
 
 <main class="content">
@@ -38,15 +37,15 @@ $my_open = $stmt->get_result();
     </div>
 
     <div class="feed">
-        <?php if ($recent_posts->num_rows === 0): ?>
+        <?php if (!$recent_posts): ?>
             <div class="empty-state">
                 <strong>No questions yet</strong>
                 Be the first to ask about an IT problem.
             </div>
         <?php else: ?>
-            <?php while ($post = $recent_posts->fetch_assoc()): ?>
+            <?php foreach ($recent_posts as $post): ?>
                 <?php include '../includes/post_card.php'; ?>
-            <?php endwhile; ?>
+            <?php endforeach; ?>
         <?php endif; ?>
     </div>
 </main>
@@ -63,16 +62,16 @@ $my_open = $stmt->get_result();
 
     <section class="rail-box">
         <h2>Your open questions</h2>
-        <?php if ($my_open->num_rows === 0): ?>
+        <?php if (!$my_open): ?>
             <p>You have no open questions.</p>
         <?php else: ?>
             <ul class="mini-list">
-                <?php while ($mine = $my_open->fetch_assoc()): ?>
+                <?php foreach ($my_open as $mine): ?>
                     <li>
                         <a href="<?= BASE_URL ?>student/post.php?id=<?= (int) $mine['post_id'] ?>"><?= e($mine['title']) ?></a>
                         <small><?= e(time_ago($mine['created_at'])) ?></small>
                     </li>
-                <?php endwhile; ?>
+                <?php endforeach; ?>
             </ul>
         <?php endif; ?>
     </section>

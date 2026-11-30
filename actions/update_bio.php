@@ -23,8 +23,7 @@ if (mb_strlen($bio) > 300) {
 $bio_to_save = $bio === '' ? null : $bio;
 
 $stmt = $conn->prepare('UPDATE users SET bio = ? WHERE user_id = ?');
-$stmt->bind_param('si', $bio_to_save, $user_id);
-$stmt->execute();
+$stmt->execute([$bio_to_save, $user_id]);
 
 set_flash('Your bio was updated.');
 redirect($profile_page);

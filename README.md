@@ -71,8 +71,8 @@ RoomiePatch/
 │   ├── fonts/      Figtree font
 │   ├── img/        Logo
 │   └── js/         main.js, live.js
-├── config/         Database connection (db.php)
-├── database/       roomiepatch.sql and migrations
+├── config/         Database connection (db.php, password in db.local.php)
+├── database/       roomiepatch.sql (PostgreSQL tables and demo data)
 ├── docs/           Screenshots for this README
 ├── includes/       Shared parts: login check, header, sidebar, icons, helpers
 ├── student/        Student pages: browse, posts, messages, meetups, repository

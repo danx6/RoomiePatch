@@ -22,9 +22,8 @@ $stmt = $conn->prepare('
     LEFT JOIN posts p ON p.post_id = e.post_id
     LEFT JOIN categories cat ON cat.category_id = p.category_id
     WHERE e.entry_id = ? AND ' . REPO_PUBLIC_SQL);
-$stmt->bind_param('i', $entry_id);
-$stmt->execute();
-$entry = $stmt->get_result()->fetch_assoc();
+$stmt->execute([$entry_id]);
+$entry = $stmt->fetch();
 
 if (!$entry) {
     http_response_code(404);
@@ -42,16 +41,14 @@ $accepted = null;
 if ($entry['accepted_reply_id'] !== null) {
     $stmt = $conn->prepare('SELECT r.reply_id, r.content, r.created_at, r.user_id, u.username
                             FROM replies r JOIN users u ON u.user_id = r.user_id WHERE r.reply_id = ?');
-    $stmt->bind_param('i', $entry['accepted_reply_id']);
-    $stmt->execute();
-    $accepted = $stmt->get_result()->fetch_assoc();
+    $stmt->execute([$entry['accepted_reply_id']]);
+    $accepted = $stmt->fetch();
 }
 $images = [];
 if ($entry['post_id'] !== null) {
     $stmt = $conn->prepare('SELECT image_path FROM post_images WHERE post_id = ? ORDER BY image_id');
-    $stmt->bind_param('i', $entry['post_id']);
-    $stmt->execute();
-    $images = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+    $stmt->execute([$entry['post_id']]);
+    $images = $stmt->fetchAll();
 }
 
 $page_title = $entry['title'];

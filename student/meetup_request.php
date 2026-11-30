@@ -12,10 +12,9 @@ $my_id = (int) $_SESSION['user_id'];
 $other_id = (int) get_text('user');
 
 // Only other students can receive meetup requests
-$stmt = $conn->prepare('SELECT user_id, username FROM users WHERE user_id = ? AND role = "student" AND user_id <> ?');
-$stmt->bind_param('ii', $other_id, $my_id);
-$stmt->execute();
-$other = $stmt->get_result()->fetch_assoc();
+$stmt = $conn->prepare("SELECT user_id, username FROM users WHERE user_id = ? AND role = 'student' AND user_id <> ?");
+$stmt->execute([$other_id, $my_id]);
+$other = $stmt->fetch();
 
 if (!$other) {
     set_flash('You cannot send a meetup request to that user.', 'error');
@@ -26,9 +25,8 @@ $profile_page = 'student/profile.php?id=' . $other_id;
 
 // Only one pending request to the same student at a time
 $stmt = $conn->prepare("SELECT COUNT(*) AS total FROM meetup_requests WHERE requester_id = ? AND recipient_id = ? AND status = 'Pending'");
-$stmt->bind_param('ii', $my_id, $other_id);
-$stmt->execute();
-if ($stmt->get_result()->fetch_assoc()['total'] > 0) {
+$stmt->execute([$my_id, $other_id]);
+if ($stmt->fetch()['total'] > 0) {
     set_flash('You already have a pending meetup request to ' . $other['username'] . '. Wait for them to reply.', 'error');
     redirect('student/meetups.php?tab=sent');
 }
@@ -72,10 +70,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $datetime_to_save = $parsed->format('Y-m-d H:i:s');
         $message_to_save = $message === '' ? null : $message;
 
-        $stmt = $conn->prepare('INSERT INTO meetup_requests (requester_id, recipient_id, proposed_datetime, location, message) VALUES (?, ?, ?, ?, ?)');
-        $stmt->bind_param('iisss', $my_id, $other_id, $datetime_to_save, $location, $message_to_save);
-        $stmt->execute();
-        $meetup_id = $conn->insert_id;
+        $stmt = $conn->prepare('INSERT INTO meetup_requests (requester_id, recipient_id, proposed_datetime, location, message) VALUES (?, ?, ?, ?, ?) RETURNING meetup_id');
+        $stmt->execute([$my_id, $other_id, $datetime_to_save, $location, $message_to_save]);
+        $meetup_id = (int) $stmt->fetchColumn();
 
         add_notification(
             $conn,

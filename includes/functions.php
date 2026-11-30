@@ -33,7 +33,7 @@ function dashboard_for($role)
     return $role === 'admin' ? 'admin/dashboard.php' : 'student/dashboard.php';
 }
 
-// Turn a MySQL date-time into "just now", "5m ago", "3h ago", "2d ago" or a date.
+// Turn a database date-time into "just now", "5m ago", "3h ago", "2d ago" or a date.
 function time_ago($datetime)
 {
     $seconds = time() - strtotime($datetime);
@@ -67,9 +67,8 @@ function message_time($datetime)
 function unread_message_count($conn, $user_id)
 {
     $stmt = $conn->prepare('SELECT COUNT(*) AS total FROM messages WHERE receiver_id = ? AND is_read = 0 AND receiver_deleted = 0');
-    $stmt->bind_param('i', $user_id);
-    $stmt->execute();
-    return (int) $stmt->get_result()->fetch_assoc()['total'];
+    $stmt->execute([$user_id]);
+    return (int) $stmt->fetch()['total'];
 }
 
 // Proposed meetup time, e.g. "Mon, 10 Nov 2026, 2:30 PM"
@@ -95,44 +94,40 @@ function get_meetups($conn, $my_id, $tab, $since = null)
 
     if ($since !== null) {
         $stmt = $conn->prepare($sql . ' AND m.updated_at >= ? ORDER BY m.created_at ASC LIMIT 50');
-        $stmt->bind_param('is', $my_id, $since);
+        $stmt->execute([$my_id, $since]);
     } else {
         $order = $tab === 'received' ? "(m.status = 'Pending') DESC, m.created_at DESC" : 'm.created_at DESC';
         $stmt = $conn->prepare($sql . ' ORDER BY ' . $order);
-        $stmt->bind_param('i', $my_id);
+        $stmt->execute([$my_id]);
     }
-    $stmt->execute();
-    return $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+    return $stmt->fetchAll();
 }
 
 // Tab counts for the Meetup Requests page
 function get_meetup_counts($conn, $my_id)
 {
     $stmt = $conn->prepare("SELECT
-            COALESCE(SUM(recipient_id = ? AND status = 'Pending'), 0) AS received_pending,
-            COALESCE(SUM(requester_id = ?), 0) AS sent_total,
-            COALESCE(SUM(recipient_id = ?), 0) AS received_total
+            COUNT(*) FILTER (WHERE recipient_id = ? AND status = 'Pending') AS received_pending,
+            COUNT(*) FILTER (WHERE requester_id = ?) AS sent_total,
+            COUNT(*) FILTER (WHERE recipient_id = ?) AS received_total
         FROM meetup_requests WHERE recipient_id = ? OR requester_id = ?");
-    $stmt->bind_param('iiiii', $my_id, $my_id, $my_id, $my_id, $my_id);
-    $stmt->execute();
-    return array_map('intval', $stmt->get_result()->fetch_assoc());
+    $stmt->execute([$my_id, $my_id, $my_id, $my_id, $my_id]);
+    return array_map('intval', $stmt->fetch());
 }
 
 // The student is looking at the Meetup Requests page, so meetup notifications count as seen
 function mark_meetup_notifications_read($conn, $my_id)
 {
     $stmt = $conn->prepare("UPDATE notifications SET is_read = 1 WHERE user_id = ? AND is_read = 0 AND link LIKE 'student/meetups.php%'");
-    $stmt->bind_param('i', $my_id);
-    $stmt->execute();
+    $stmt->execute([$my_id]);
 }
 
 // Number of meetup requests waiting for this user's answer (sidebar badge).
 function pending_meetup_count($conn, $user_id)
 {
     $stmt = $conn->prepare("SELECT COUNT(*) AS total FROM meetup_requests WHERE recipient_id = ? AND status = 'Pending'");
-    $stmt->bind_param('i', $user_id);
-    $stmt->execute();
-    return (int) $stmt->get_result()->fetch_assoc()['total'];
+    $stmt->execute([$user_id]);
+    return (int) $stmt->fetch()['total'];
 }
 
 // ---------- Direct messages ----------
@@ -153,7 +148,7 @@ function get_conversations($conn, $my_id)
                (SELECT COUNT(*) FROM messages x
                 WHERE x.sender_id = c.other_id AND x.receiver_id = ? AND x.is_read = 0 AND x.receiver_deleted = 0) AS unread
         FROM (
-            SELECT IF(sender_id = ?, receiver_id, sender_id) AS other_id, MAX(message_id) AS last_id
+            SELECT CASE WHEN sender_id = ? THEN receiver_id ELSE sender_id END AS other_id, MAX(message_id) AS last_id
             FROM messages
             WHERE ' . visible_messages_sql() . '
             GROUP BY other_id
@@ -161,21 +156,19 @@ function get_conversations($conn, $my_id)
         JOIN messages m ON m.message_id = c.last_id
         JOIN users u ON u.user_id = c.other_id
         ORDER BY m.message_id DESC');
-    $stmt->bind_param('iiii', $my_id, $my_id, $my_id, $my_id);
-    $stmt->execute();
-    return $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+    $stmt->execute([$my_id, $my_id, $my_id, $my_id]);
+    return $stmt->fetchAll();
 }
 
 // The newest visible message id, the unread count and the number of visible messages.
 // If this changes (new message, read, or a chat deleted), the conversation list has changed.
 function message_list_version($conn, $my_id)
 {
-    $stmt = $conn->prepare('SELECT CONCAT(COALESCE(MAX(message_id), 0), "-",
-                                   COALESCE(SUM(receiver_id = ? AND is_read = 0), 0), "-", COUNT(*)) AS v
-                            FROM messages WHERE ' . visible_messages_sql());
-    $stmt->bind_param('iii', $my_id, $my_id, $my_id);
-    $stmt->execute();
-    return (string) $stmt->get_result()->fetch_assoc()['v'];
+    $stmt = $conn->prepare("SELECT CONCAT(COALESCE(MAX(message_id), 0), '-',
+                                   COUNT(*) FILTER (WHERE receiver_id = ? AND is_read = 0), '-', COUNT(*)) AS v
+                            FROM messages WHERE " . visible_messages_sql());
+    $stmt->execute([$my_id, $my_id, $my_id]);
+    return (string) $stmt->fetch()['v'];
 }
 
 // "Delete chat": hide the whole conversation with $other_id for $my_id only.
@@ -184,35 +177,30 @@ function message_list_version($conn, $my_id)
 function delete_conversation($conn, $my_id, $other_id)
 {
     $stmt = $conn->prepare('UPDATE messages SET sender_deleted = 1 WHERE sender_id = ? AND receiver_id = ?');
-    $stmt->bind_param('ii', $my_id, $other_id);
-    $stmt->execute();
+    $stmt->execute([$my_id, $other_id]);
 
     // Their messages to me also count as read, so they stop showing as unread anywhere
     $stmt = $conn->prepare('UPDATE messages SET receiver_deleted = 1, is_read = 1 WHERE sender_id = ? AND receiver_id = ?');
-    $stmt->bind_param('ii', $other_id, $my_id);
-    $stmt->execute();
+    $stmt->execute([$other_id, $my_id]);
 
     // Messages deleted by both students: remove image files, then the rows
     $both_sides = '((sender_id = ? AND receiver_id = ?) OR (sender_id = ? AND receiver_id = ?))
                    AND sender_deleted = 1 AND receiver_deleted = 1';
     $stmt = $conn->prepare("SELECT image_path FROM messages WHERE image_path IS NOT NULL AND $both_sides");
-    $stmt->bind_param('iiii', $my_id, $other_id, $other_id, $my_id);
-    $stmt->execute();
-    foreach ($stmt->get_result() as $row) {
+    $stmt->execute([$my_id, $other_id, $other_id, $my_id]);
+    foreach ($stmt as $row) {
         $file = __DIR__ . '/../uploads/messages/' . basename($row['image_path']);
         if (is_file($file)) {
             unlink($file);
         }
     }
     $stmt = $conn->prepare("DELETE FROM messages WHERE $both_sides");
-    $stmt->bind_param('iiii', $my_id, $other_id, $other_id, $my_id);
-    $stmt->execute();
+    $stmt->execute([$my_id, $other_id, $other_id, $my_id]);
 
     // The "X sent you a message" notification no longer needs attention
     $link = 'student/messages.php?user=' . $other_id;
     $stmt = $conn->prepare('UPDATE notifications SET is_read = 1 WHERE user_id = ? AND link = ?');
-    $stmt->bind_param('is', $my_id, $link);
-    $stmt->execute();
+    $stmt->execute([$my_id, $link]);
 }
 
 // Opening a chat: mark the other student's messages to me as read,
@@ -220,22 +208,19 @@ function delete_conversation($conn, $my_id, $other_id)
 function mark_conversation_read($conn, $my_id, $other_id)
 {
     $stmt = $conn->prepare('UPDATE messages SET is_read = 1 WHERE sender_id = ? AND receiver_id = ? AND is_read = 0');
-    $stmt->bind_param('ii', $other_id, $my_id);
-    $stmt->execute();
+    $stmt->execute([$other_id, $my_id]);
 
     $link = 'student/messages.php?user=' . $other_id;
     $stmt = $conn->prepare('UPDATE notifications SET is_read = 1 WHERE user_id = ? AND link = ? AND is_read = 0');
-    $stmt->bind_param('is', $my_id, $link);
-    $stmt->execute();
+    $stmt->execute([$my_id, $link]);
 }
 
 // Can $my_id message $other_id? Returns the other student's row, or null.
 function find_message_partner($conn, $my_id, $other_id)
 {
-    $stmt = $conn->prepare('SELECT user_id, username FROM users WHERE user_id = ? AND role = "student" AND user_id <> ?');
-    $stmt->bind_param('ii', $other_id, $my_id);
-    $stmt->execute();
-    return $stmt->get_result()->fetch_assoc();
+    $stmt = $conn->prepare("SELECT user_id, username FROM users WHERE user_id = ? AND role = 'student' AND user_id <> ?");
+    $stmt->execute([$other_id, $my_id]);
+    return $stmt->fetch();
 }
 
 // Send a direct message (text, one image, or both) and notify the receiver.
@@ -262,23 +247,20 @@ function send_direct_message($conn, $my_id, $my_name, $receiver_id, $content)
     $image_path = $images ? save_image($images[0], 'uploads/messages') : null;
     $content_to_save = $content === '' ? null : $content;
 
-    $stmt = $conn->prepare('INSERT INTO messages (sender_id, receiver_id, content, image_path) VALUES (?, ?, ?, ?)');
-    $stmt->bind_param('iiss', $my_id, $receiver_id, $content_to_save, $image_path);
-    $stmt->execute();
-    $message_id = $conn->insert_id;
+    $stmt = $conn->prepare('INSERT INTO messages (sender_id, receiver_id, content, image_path) VALUES (?, ?, ?, ?) RETURNING message_id');
+    $stmt->execute([$my_id, $receiver_id, $content_to_save, $image_path]);
+    $message_id = (int) $stmt->fetchColumn();
 
     // One notification per conversation: if the receiver already has an unread one from me,
     // just move it to the top instead of adding another.
     $link = 'student/messages.php?user=' . $my_id;
     $stmt = $conn->prepare('SELECT notification_id FROM notifications WHERE user_id = ? AND link = ? AND is_read = 0 LIMIT 1');
-    $stmt->bind_param('is', $receiver_id, $link);
-    $stmt->execute();
-    $existing = $stmt->get_result()->fetch_assoc();
+    $stmt->execute([$receiver_id, $link]);
+    $existing = $stmt->fetch();
 
     if ($existing) {
         $stmt = $conn->prepare('UPDATE notifications SET created_at = NOW() WHERE notification_id = ?');
-        $stmt->bind_param('i', $existing['notification_id']);
-        $stmt->execute();
+        $stmt->execute([$existing['notification_id']]);
     } else {
         add_notification($conn, $receiver_id, 'message', $my_name . ' sent you a message', $link);
     }
@@ -346,8 +328,7 @@ function add_notification($conn, $user_id, $type, $message, $link)
 {
     $message = mb_substr($message, 0, 255);
     $stmt = $conn->prepare('INSERT INTO notifications (user_id, type, message, link) VALUES (?, ?, ?, ?)');
-    $stmt->bind_param('isss', $user_id, $type, $message, $link);
-    $stmt->execute();
+    $stmt->execute([$user_id, $type, $message, $link]);
 }
 
 // Delete a post completely: its image files, its notifications, and the post row.
@@ -358,9 +339,8 @@ function delete_post($conn, $post_id)
 {
     // 1. Remove the image files from the uploads folder
     $stmt = $conn->prepare('SELECT image_path FROM post_images WHERE post_id = ?');
-    $stmt->bind_param('i', $post_id);
-    $stmt->execute();
-    foreach ($stmt->get_result() as $image) {
+    $stmt->execute([$post_id]);
+    foreach ($stmt as $image) {
         $file = __DIR__ . '/../uploads/posts/' . basename($image['image_path']);
         if (is_file($file)) {
             unlink($file);
@@ -371,19 +351,16 @@ function delete_post($conn, $post_id)
     $link = 'student/post.php?id=' . $post_id;
     $link_like = $link . '#%';
     $stmt = $conn->prepare('DELETE FROM notifications WHERE link = ? OR link LIKE ?');
-    $stmt->bind_param('ss', $link, $link_like);
-    $stmt->execute();
+    $stmt->execute([$link, $link_like]);
 
     // 3. Remember who wrote replies here: their votes disappear with the post
     $stmt = $conn->prepare('SELECT DISTINCT user_id FROM replies WHERE post_id = ?');
-    $stmt->bind_param('i', $post_id);
-    $stmt->execute();
-    $reply_authors = array_column($stmt->get_result()->fetch_all(MYSQLI_ASSOC), 'user_id');
+    $stmt->execute([$post_id]);
+    $reply_authors = array_column($stmt->fetchAll(), 'user_id');
 
     // 4. Remove the post itself (replies and their votes go with it: ON DELETE CASCADE)
     $stmt = $conn->prepare('DELETE FROM posts WHERE post_id = ?');
-    $stmt->bind_param('i', $post_id);
-    $stmt->execute();
+    $stmt->execute([$post_id]);
 
     // 5. Those authors' reputation no longer includes the deleted votes
     recalculate_reputation($conn, $reply_authors);
@@ -394,9 +371,8 @@ function delete_post($conn, $post_id)
 function delete_reply($conn, $reply_id)
 {
     $stmt = $conn->prepare('SELECT post_id, user_id, is_resolved FROM replies WHERE reply_id = ?');
-    $stmt->bind_param('i', $reply_id);
-    $stmt->execute();
-    $reply = $stmt->get_result()->fetch_assoc();
+    $stmt->execute([$reply_id]);
+    $reply = $stmt->fetch();
     if (!$reply) {
         return;
     }
@@ -404,20 +380,17 @@ function delete_reply($conn, $reply_id)
     // Remove the "X replied to your question" notification for this reply
     $link = 'student/post.php?id=' . $reply['post_id'] . '#reply-' . $reply_id;
     $stmt = $conn->prepare('DELETE FROM notifications WHERE link = ?');
-    $stmt->bind_param('s', $link);
-    $stmt->execute();
+    $stmt->execute([$link]);
 
     // Its votes are removed with it (ON DELETE CASCADE), so update the author's reputation
     $stmt = $conn->prepare('DELETE FROM replies WHERE reply_id = ?');
-    $stmt->bind_param('i', $reply_id);
-    $stmt->execute();
+    $stmt->execute([$reply_id]);
     recalculate_reputation($conn, [$reply['user_id']]);
 
     if ($reply['is_resolved']) {
         // The accepted answer is gone, so the question is open again
-        $stmt = $conn->prepare('UPDATE posts SET status = "Open", accepted_reply_id = NULL, resolved_at = NULL WHERE post_id = ?');
-        $stmt->bind_param('i', $reply['post_id']);
-        $stmt->execute();
+        $stmt = $conn->prepare("UPDATE posts SET status = 'Open', accepted_reply_id = NULL, resolved_at = NULL WHERE post_id = ?");
+        $stmt->execute([$reply['post_id']]);
     }
 }
 
@@ -448,9 +421,8 @@ function is_certified_technician($conn)
     }
     $uid = (int) $_SESSION['user_id'];
     $stmt = $conn->prepare("SELECT is_certified_technician FROM users WHERE user_id = ? AND role = 'admin'");
-    $stmt->bind_param('i', $uid);
-    $stmt->execute();
-    $row = $stmt->get_result()->fetch_assoc();
+    $stmt->execute([$uid]);
+    $row = $stmt->fetch();
     return $row && (int) $row['is_certified_technician'] === 1;
 }
 
@@ -458,9 +430,8 @@ function is_certified_technician($conn)
 function one_value($conn, $sql, $int_param)
 {
     $stmt = $conn->prepare($sql);
-    $stmt->bind_param('i', $int_param);
-    $stmt->execute();
-    $row = $stmt->get_result()->fetch_row();
+    $stmt->execute([$int_param]);
+    $row = $stmt->fetch(PDO::FETCH_NUM);
     return $row ? $row[0] : null;
 }
 
@@ -468,9 +439,8 @@ function one_value($conn, $sql, $int_param)
 function repository_entry_for_post($conn, $post_id)
 {
     $stmt = $conn->prepare('SELECT entry_id, status, is_published FROM repository_entries WHERE post_id = ?');
-    $stmt->bind_param('i', $post_id);
-    $stmt->execute();
-    return $stmt->get_result()->fetch_assoc();
+    $stmt->execute([$post_id]);
+    return $stmt->fetch();
 }
 
 // SQL condition for entries students are allowed to see. Used by every student-facing query.
@@ -505,13 +475,12 @@ function cast_vote($conn, $voter_id, $reply_id, $clicked)
     }
     $value = ['upvote' => 1, 'downvote' => -1];
 
-    $conn->begin_transaction();
+    $conn->beginTransaction();
     try {
         // Lock the reply while we work on its votes
         $stmt = $conn->prepare('SELECT reply_id, user_id FROM replies WHERE reply_id = ? FOR UPDATE');
-        $stmt->bind_param('i', $reply_id);
-        $stmt->execute();
-        $reply = $stmt->get_result()->fetch_assoc();
+        $stmt->execute([$reply_id]);
+        $reply = $stmt->fetch();
 
         if (!$reply) {
             $conn->rollback();
@@ -525,39 +494,34 @@ function cast_vote($conn, $voter_id, $reply_id, $clicked)
 
         // My current vote on this reply, if any
         $stmt = $conn->prepare('SELECT vote_id, vote_type FROM reply_votes WHERE reply_id = ? AND user_id = ? FOR UPDATE');
-        $stmt->bind_param('ii', $reply_id, $voter_id);
-        $stmt->execute();
-        $existing = $stmt->get_result()->fetch_assoc();
+        $stmt->execute([$reply_id, $voter_id]);
+        $existing = $stmt->fetch();
 
         if ($existing && $existing['vote_type'] === $clicked) {
             // Same arrow again: remove the vote (upvote -1, downvote +1)
             $stmt = $conn->prepare('DELETE FROM reply_votes WHERE vote_id = ?');
-            $stmt->bind_param('i', $existing['vote_id']);
-            $stmt->execute();
+            $stmt->execute([$existing['vote_id']]);
             $change = -$value[$clicked];
             $my_vote = null;
         } elseif ($existing) {
             // Switch sides (upvote -> downvote = -2, downvote -> upvote = +2)
             $stmt = $conn->prepare('UPDATE reply_votes SET vote_type = ? WHERE vote_id = ?');
-            $stmt->bind_param('si', $clicked, $existing['vote_id']);
-            $stmt->execute();
+            $stmt->execute([$clicked, $existing['vote_id']]);
             $change = $value[$clicked] - $value[$existing['vote_type']];
             $my_vote = $clicked;
         } else {
             // New vote (+1 or -1). The UNIQUE key also blocks any duplicate row.
             $stmt = $conn->prepare('INSERT INTO reply_votes (reply_id, user_id, vote_type) VALUES (?, ?, ?)');
-            $stmt->bind_param('iis', $reply_id, $voter_id, $clicked);
-            $stmt->execute();
+            $stmt->execute([$reply_id, $voter_id, $clicked]);
             $change = $value[$clicked];
             $my_vote = $clicked;
         }
 
         $stmt = $conn->prepare('UPDATE users SET reputation = reputation + ? WHERE user_id = ?');
-        $stmt->bind_param('ii', $change, $author_id);
-        $stmt->execute();
+        $stmt->execute([$change, $author_id]);
 
         $conn->commit();
-    } catch (mysqli_sql_exception $e) {
+    } catch (PDOException $e) {
         $conn->rollback();
         return ['error' => 'Your vote could not be saved. Please try again.'];
     }
@@ -572,10 +536,9 @@ function cast_vote($conn, $voter_id, $reply_id, $clicked)
 // Net score of one reply (upvotes minus downvotes)
 function reply_score($conn, $reply_id)
 {
-    $stmt = $conn->prepare("SELECT COALESCE(SUM(IF(vote_type = 'upvote', 1, -1)), 0) AS score FROM reply_votes WHERE reply_id = ?");
-    $stmt->bind_param('i', $reply_id);
-    $stmt->execute();
-    return (int) $stmt->get_result()->fetch_assoc()['score'];
+    $stmt = $conn->prepare("SELECT COALESCE(SUM(CASE WHEN vote_type = 'upvote' THEN 1 ELSE -1 END), 0) AS score FROM reply_votes WHERE reply_id = ?");
+    $stmt->execute([$reply_id]);
+    return (int) $stmt->fetch()['score'];
 }
 
 // Recount stored reputation from the votes that exist, e.g. after replies were deleted
@@ -588,15 +551,14 @@ function recalculate_reputation($conn, $user_ids)
     $placeholders = implode(',', array_fill(0, count($user_ids), '?'));
     $stmt = $conn->prepare("
         UPDATE users u
-        SET u.reputation = (
-            SELECT COALESCE(SUM(IF(v.vote_type = 'upvote', 1, -1)), 0)
+        SET reputation = (
+            SELECT COALESCE(SUM(CASE WHEN v.vote_type = 'upvote' THEN 1 ELSE -1 END), 0)
             FROM reply_votes v
             JOIN replies r ON r.reply_id = v.reply_id
             WHERE r.user_id = u.user_id
         )
         WHERE u.user_id IN ($placeholders)");
-    $stmt->bind_param(str_repeat('i', count($user_ids)), ...$user_ids);
-    $stmt->execute();
+    $stmt->execute($user_ids);
 }
 
 // Reputation and recent label for several users at once:
@@ -609,12 +571,10 @@ function get_reputation_info($conn, $user_ids)
         return $info;
     }
     $placeholders = implode(',', array_fill(0, count($user_ids), '?'));
-    $types = str_repeat('i', count($user_ids));
 
     $stmt = $conn->prepare("SELECT user_id, reputation FROM users WHERE user_id IN ($placeholders)");
-    $stmt->bind_param($types, ...$user_ids);
-    $stmt->execute();
-    foreach ($stmt->get_result() as $row) {
+    $stmt->execute($user_ids);
+    foreach ($stmt as $row) {
         $info[(int) $row['user_id']] = ['reputation' => (int) $row['reputation'], 'status' => null, 'recent_up' => 0, 'recent_down' => 0];
     }
 
@@ -622,15 +582,14 @@ function get_reputation_info($conn, $user_ids)
     $days = REP_RECENT_DAYS;
     $stmt = $conn->prepare("
         SELECT r.user_id,
-               SUM(v.vote_type = 'upvote')   AS ups,
-               SUM(v.vote_type = 'downvote') AS downs
+               COUNT(*) FILTER (WHERE v.vote_type = 'upvote')   AS ups,
+               COUNT(*) FILTER (WHERE v.vote_type = 'downvote') AS downs
         FROM reply_votes v
         JOIN replies r ON r.reply_id = v.reply_id
-        WHERE r.user_id IN ($placeholders) AND v.updated_at >= NOW() - INTERVAL $days DAY
+        WHERE r.user_id IN ($placeholders) AND v.updated_at >= NOW() - INTERVAL '$days days'
         GROUP BY r.user_id");
-    $stmt->bind_param($types, ...$user_ids);
-    $stmt->execute();
-    foreach ($stmt->get_result() as $row) {
+    $stmt->execute($user_ids);
+    foreach ($stmt as $row) {
         $uid = (int) $row['user_id'];
         if (!isset($info[$uid])) {
             continue;
@@ -677,7 +636,7 @@ function get_replies($conn, $post_id, $viewer_id, $after = 0)
     $order = $after > 0 ? 'r.reply_id ASC' : 'r.is_resolved DESC, r.created_at ASC';
     $stmt = $conn->prepare("
         SELECT r.reply_id, r.user_id, r.content, r.is_resolved, r.created_at, u.username,
-               (SELECT COALESCE(SUM(IF(v.vote_type = 'upvote', 1, -1)), 0)
+               (SELECT COALESCE(SUM(CASE WHEN v.vote_type = 'upvote' THEN 1 ELSE -1 END), 0)
                 FROM reply_votes v WHERE v.reply_id = r.reply_id) AS score,
                (SELECT v.vote_type FROM reply_votes v
                 WHERE v.reply_id = r.reply_id AND v.user_id = ?) AS my_vote
@@ -686,9 +645,8 @@ function get_replies($conn, $post_id, $viewer_id, $after = 0)
         WHERE r.post_id = ? AND r.reply_id > ?
         ORDER BY $order
         LIMIT 200");
-    $stmt->bind_param('iii', $viewer_id, $post_id, $after);
-    $stmt->execute();
-    return $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+    $stmt->execute([$viewer_id, $post_id, $after]);
+    return $stmt->fetchAll();
 }
 
 // ---------- Staff removal ----------
@@ -703,8 +661,7 @@ function staff_remove_post($conn, $post_id)
         WHERE status = 'Pending'
           AND (reported_post_id = ?
                OR reported_reply_id IN (SELECT reply_id FROM replies WHERE post_id = ?))");
-    $stmt->bind_param('ii', $post_id, $post_id);
-    $stmt->execute();
+    $stmt->execute([$post_id, $post_id]);
 
     delete_post($conn, $post_id);
 }
@@ -712,8 +669,7 @@ function staff_remove_post($conn, $post_id)
 function staff_remove_reply($conn, $reply_id)
 {
     $stmt = $conn->prepare("UPDATE reports SET status = 'Removed' WHERE status = 'Pending' AND reported_reply_id = ?");
-    $stmt->bind_param('i', $reply_id);
-    $stmt->execute();
+    $stmt->execute([$reply_id]);
 
     delete_reply($conn, $reply_id);
 }

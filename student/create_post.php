@@ -7,7 +7,7 @@ require_once '../includes/auth.php';
 require_login('student');
 require_once '../config/db.php';
 
-$categories = $conn->query('SELECT category_id, category_name FROM categories ORDER BY category_id')->fetch_all(MYSQLI_ASSOC);
+$categories = $conn->query('SELECT category_id, category_name FROM categories ORDER BY category_id')->fetchAll();
 $category_ids = array_map('intval', array_column($categories, 'category_id'));
 
 // Values shown in the form (empty at first, the student's input after a failed submit)
@@ -73,17 +73,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // ---------- Save ----------
     if (!$errors) {
         // Status is not taken from the form: new posts always start as Open.
-        $stmt = $conn->prepare('INSERT INTO posts (user_id, title, description, category_id, device_os, tags, status) VALUES (?, ?, ?, ?, ?, ?, "Open")');
-        $stmt->bind_param('ississ', $_SESSION['user_id'], $title, $description, $category, $device, $tags_to_save);
-        $stmt->execute();
-        $post_id = $conn->insert_id;
+        $stmt = $conn->prepare("INSERT INTO posts (user_id, title, description, category_id, device_os, tags, status) VALUES (?, ?, ?, ?, ?, ?, 'Open') RETURNING post_id");
+        $stmt->execute([$_SESSION['user_id'], $title, $description, $category, $device, $tags_to_save]);
+        $post_id = (int) $stmt->fetchColumn();
 
         // Save each image file, then remember its file name in post_images
         $stmt = $conn->prepare('INSERT INTO post_images (post_id, image_path) VALUES (?, ?)');
         foreach ($images as $image) {
             $file_name = save_image($image, 'uploads/posts');
-            $stmt->bind_param('is', $post_id, $file_name);
-            $stmt->execute();
+            $stmt->execute([$post_id, $file_name]);
         }
 
         set_flash('Your question was posted. Other students can now reply to it.');

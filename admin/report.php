@@ -9,9 +9,8 @@ require_once '../config/db.php';
 $report_id = (int) get_text('id');
 
 $stmt = $conn->prepare(REPORT_LIST_SQL . ' WHERE r.report_id = ?');
-$stmt->bind_param('i', $report_id);
-$stmt->execute();
-$report = $stmt->get_result()->fetch_assoc();
+$stmt->execute([$report_id]);
+$report = $stmt->fetch();
 
 if (!$report) {
     set_flash('That report does not exist.', 'error');
@@ -22,9 +21,8 @@ if (!$report) {
 $images = [];
 if ($report['post_title'] !== null) {
     $stmt = $conn->prepare('SELECT image_path FROM post_images WHERE post_id = ? ORDER BY image_id');
-    $stmt->bind_param('i', $report['reported_post_id']);
-    $stmt->execute();
-    $images = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+    $stmt->execute([$report['reported_post_id']]);
+    $images = $stmt->fetchAll();
 }
 
 // Other reports about the same content, so the admin sees if several students complained
@@ -33,9 +31,8 @@ if ($report['reported_post_id'] !== null || $report['reported_reply_id'] !== nul
     $column = $report['reported_post_id'] !== null ? 'reported_post_id' : 'reported_reply_id';
     $content_id = $report['reported_post_id'] ?? $report['reported_reply_id'];
     $stmt = $conn->prepare("SELECT COUNT(*) AS total FROM reports WHERE $column = ? AND report_id <> ? AND status = 'Pending'");
-    $stmt->bind_param('ii', $content_id, $report_id);
-    $stmt->execute();
-    $other_reports = (int) $stmt->get_result()->fetch_assoc()['total'];
+    $stmt->execute([$content_id, $report_id]);
+    $other_reports = (int) $stmt->fetch()['total'];
 }
 
 $page_title = 'Review report';

@@ -24,9 +24,8 @@ $stmt = $conn->prepare('
     JOIN categories c ON c.category_id = p.category_id
     LEFT JOIN replies r ON r.reply_id = p.accepted_reply_id
     WHERE p.post_id = ?');
-$stmt->bind_param('i', $post_id);
-$stmt->execute();
-$post = $stmt->get_result()->fetch_assoc();
+$stmt->execute([$post_id]);
+$post = $stmt->fetch();
 
 if (!$post) {
     set_flash('That post no longer exists.', 'error');
@@ -51,17 +50,19 @@ if (repository_entry_for_post($conn, $post_id)) {
 // the entry keeps post_id and accepted_reply_id references to it.
 $category = repo_category_for($post['category_name']);
 $summary = excerpt($post['description'], 280);
-$stmt = $conn->prepare('
+$stmt = $conn->prepare("
     INSERT INTO repository_entries
         (post_id, accepted_reply_id, category, title, summary, problem, solution, keywords,
          contributor_id, solver_id, submitted_by, status)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "Pending")');
-$stmt->bind_param('iissssssiii', $post['post_id'], $post['accepted_reply_id'], $category, $post['title'], $summary,
-    $post['description'], $post['solution'], $post['tags'], $post['user_id'], $post['solver_id'], $user_id);
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending')");
 
 try {
-    $stmt->execute();
-} catch (mysqli_sql_exception $e) {
+    $stmt->execute([$post['post_id'], $post['accepted_reply_id'], $category, $post['title'], $summary,
+        $post['description'], $post['solution'], $post['tags'], $post['user_id'], $post['solver_id'], $user_id]);
+} catch (PDOException $e) {
+    if ($e->getCode() !== '23505') {   // 23505 = unique violation; anything else is a real error
+        throw $e;
+    }
     // Someone else submitted it at the same moment (UNIQUE post_id)
     set_flash('This discussion has already been submitted for evaluation.', 'error');
     redirect($post_page);

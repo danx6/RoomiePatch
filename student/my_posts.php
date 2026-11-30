@@ -13,18 +13,16 @@ $status = get_text('status') === 'resolved' ? 'Resolved' : 'Open';   // Open is 
 
 // Counts for the tab labels
 $stmt = $conn->prepare('SELECT status, COUNT(*) AS total FROM posts WHERE user_id = ? GROUP BY status');
-$stmt->bind_param('i', $user_id);
-$stmt->execute();
+$stmt->execute([$user_id]);
 $counts = ['Open' => 0, 'Resolved' => 0];
-foreach ($stmt->get_result() as $row) {
+foreach ($stmt as $row) {
     $counts[$row['status']] = (int) $row['total'];
 }
 
 // This student's posts for the current tab
 $stmt = $conn->prepare(POST_LIST_SQL . ' WHERE p.user_id = ? AND p.status = ? ORDER BY p.created_at DESC');
-$stmt->bind_param('is', $user_id, $status);
-$stmt->execute();
-$posts = $stmt->get_result();
+$stmt->execute([$user_id, $status]);
+$posts = $stmt->fetchAll();
 ?>
 
 <main class="content">
@@ -53,7 +51,7 @@ $posts = $stmt->get_result();
     </div>
 
     <div class="feed">
-        <?php if ($posts->num_rows === 0): ?>
+        <?php if (!$posts): ?>
             <div class="empty-state">
                 <?php if ($status === 'Open'): ?>
                     <strong>No open questions</strong>
@@ -64,9 +62,9 @@ $posts = $stmt->get_result();
                 <?php endif; ?>
             </div>
         <?php else: ?>
-            <?php while ($post = $posts->fetch_assoc()): ?>
+            <?php foreach ($posts as $post): ?>
                 <?php include '../includes/post_card.php'; ?>
-            <?php endwhile; ?>
+            <?php endforeach; ?>
         <?php endif; ?>
     </div>
 </main>

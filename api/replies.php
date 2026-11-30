@@ -16,9 +16,8 @@ $post_id = (int) get_text('post');
 $after = max(0, (int) get_text('after'));
 
 $stmt = $conn->prepare('SELECT post_id, user_id, status FROM posts WHERE post_id = ?');
-$stmt->bind_param('i', $post_id);
-$stmt->execute();
-$post = $stmt->get_result()->fetch_assoc();
+$stmt->execute([$post_id]);
+$post = $stmt->fetch();
 
 if (!$post) {
     json_out(['ok' => false, 'error' => 'This post has been removed.', 'removed' => true], 404);
@@ -49,16 +48,14 @@ foreach ($new_replies as $reply) {
 }
 
 $stmt = $conn->prepare('SELECT COUNT(*) AS total FROM replies WHERE post_id = ?');
-$stmt->bind_param('i', $post_id);
-$stmt->execute();
-$count = (int) $stmt->get_result()->fetch_assoc()['total'];
+$stmt->execute([$post_id]);
+$count = (int) $stmt->fetch()['total'];
 
 // The author is looking at their own post: new reply notifications count as seen
 if ($is_author && $new) {
     $link_like = 'student/post.php?id=' . $post_id . '#%';
-    $stmt = $conn->prepare('UPDATE notifications SET is_read = 1 WHERE user_id = ? AND type = "reply" AND link LIKE ?');
-    $stmt->bind_param('is', $user_id, $link_like);
-    $stmt->execute();
+    $stmt = $conn->prepare("UPDATE notifications SET is_read = 1 WHERE user_id = ? AND type = 'reply' AND link LIKE ?");
+    $stmt->execute([$user_id, $link_like]);
 }
 
 json_out([

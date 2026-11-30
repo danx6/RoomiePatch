@@ -23,9 +23,8 @@ $back = 'admin/repository_review.php?id=' . $entry_id;
 $technician = is_certified_technician($conn);
 
 $stmt = $conn->prepare('SELECT entry_id, status, is_published FROM repository_entries WHERE entry_id = ?');
-$stmt->bind_param('i', $entry_id);
-$stmt->execute();
-$entry = $stmt->get_result()->fetch_assoc();
+$stmt->execute([$entry_id]);
+$entry = $stmt->fetch();
 if (!$entry) {
     set_flash('That submission does not exist.', 'error');
     redirect('admin/repository.php');
@@ -53,9 +52,8 @@ if ($action === 'approve' || $action === 'reject') {
         $stmt = $conn->prepare("UPDATE repository_entries
             SET status = 'Rejected', reviewed_by = ?, reviewed_at = NOW(), rejection_reason = ?, review_notes = ?, is_published = 0
             WHERE entry_id = ? AND status = 'Pending'");
-        $stmt->bind_param('issi', $staff_id, $reason, $notes, $entry_id);
-        $stmt->execute();
-        set_flash($stmt->affected_rows === 1 ? 'Submission rejected. It will never appear in the repository.' : 'This submission has already been evaluated.', $stmt->affected_rows === 1 ? 'success' : 'error');
+        $stmt->execute([$staff_id, $reason, $notes, $entry_id]);
+        set_flash($stmt->rowCount() === 1 ? 'Submission rejected. It will never appear in the repository.' : 'This submission has already been evaluated.', $stmt->rowCount() === 1 ? 'success' : 'error');
         redirect($back);
     }
 
@@ -82,27 +80,24 @@ if ($action === 'approve' || $action === 'reject') {
             reviewed_by = ?, reviewed_at = NOW(), review_notes = ?, rejection_reason = NULL,
             is_published = 1, published_at = NOW(), unpublished_at = NULL
         WHERE entry_id = ? AND status = 'Pending'");
-    $stmt->bind_param('ssssssisi', $title, $category, $summary, $problem, $solution, $keywords, $staff_id, $notes, $entry_id);
-    $stmt->execute();
-    set_flash($stmt->affected_rows === 1 ? 'Approved and published permanently in the IT Knowledge Repository.' : 'This submission has already been evaluated.', $stmt->affected_rows === 1 ? 'success' : 'error');
+    $stmt->execute([$title, $category, $summary, $problem, $solution, $keywords, $staff_id, $notes, $entry_id]);
+    set_flash($stmt->rowCount() === 1 ? 'Approved and published permanently in the IT Knowledge Repository.' : 'This submission has already been evaluated.', $stmt->rowCount() === 1 ? 'success' : 'error');
     redirect($back);
 }
 
 if ($action === 'unpublish') {
     $stmt = $conn->prepare("UPDATE repository_entries SET is_published = 0, unpublished_at = NOW()
                             WHERE entry_id = ? AND status = 'Approved' AND is_published = 1");
-    $stmt->bind_param('i', $entry_id);
-    $stmt->execute();
-    set_flash($stmt->affected_rows === 1 ? 'Entry unpublished. Students can no longer see it.' : 'Only published, approved entries can be unpublished.', $stmt->affected_rows === 1 ? 'success' : 'error');
+    $stmt->execute([$entry_id]);
+    set_flash($stmt->rowCount() === 1 ? 'Entry unpublished. Students can no longer see it.' : 'Only published, approved entries can be unpublished.', $stmt->rowCount() === 1 ? 'success' : 'error');
     redirect($back);
 }
 
 if ($action === 'republish') {
     $stmt = $conn->prepare("UPDATE repository_entries SET is_published = 1, unpublished_at = NULL
                             WHERE entry_id = ? AND status = 'Approved' AND is_published = 0");
-    $stmt->bind_param('i', $entry_id);
-    $stmt->execute();
-    set_flash($stmt->affected_rows === 1 ? 'Entry published again.' : 'Only unpublished, approved entries can be published again.', $stmt->affected_rows === 1 ? 'success' : 'error');
+    $stmt->execute([$entry_id]);
+    set_flash($stmt->rowCount() === 1 ? 'Entry published again.' : 'Only unpublished, approved entries can be published again.', $stmt->rowCount() === 1 ? 'success' : 'error');
     redirect($back);
 }
 

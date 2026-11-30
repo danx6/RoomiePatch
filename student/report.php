@@ -21,9 +21,8 @@ if ($type === 'post') {
                             FROM replies r JOIN posts p ON p.post_id = r.post_id
                             JOIN users u ON u.user_id = r.user_id WHERE r.reply_id = ?');
 }
-$stmt->bind_param('i', $id);
-$stmt->execute();
-$target = $stmt->get_result()->fetch_assoc();
+$stmt->execute([$id]);
+$target = $stmt->fetch();
 
 if (!$target) {
     set_flash('That ' . $type . ' no longer exists.', 'error');
@@ -40,9 +39,8 @@ if ((int) $target['user_id'] === $user_id) {
 // Already reported by this student and still waiting?
 $column = $type === 'post' ? 'reported_post_id' : 'reported_reply_id';
 $stmt = $conn->prepare("SELECT COUNT(*) AS total FROM reports WHERE reporter_id = ? AND $column = ? AND status = 'Pending'");
-$stmt->bind_param('ii', $user_id, $id);
-$stmt->execute();
-if ($stmt->get_result()->fetch_assoc()['total'] > 0) {
+$stmt->execute([$user_id, $id]);
+if ($stmt->fetch()['total'] > 0) {
     set_flash('You already reported this ' . $type . '. Staff will review it soon.', 'error');
     redirect($post_page);
 }
@@ -70,8 +68,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $description_to_save = $description === '' ? null : $description;
 
         $stmt = $conn->prepare('INSERT INTO reports (reporter_id, reported_post_id, reported_reply_id, reason, description) VALUES (?, ?, ?, ?, ?)');
-        $stmt->bind_param('iiiss', $user_id, $post_id, $reply_id, $reason, $description_to_save);
-        $stmt->execute();
+        $stmt->execute([$user_id, $post_id, $reply_id, $reason, $description_to_save]);
 
         set_flash('Thanks. Your report was sent to university staff for review.');
         redirect($post_page);

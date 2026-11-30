@@ -7,19 +7,17 @@
 $bell_user = (int) $_SESSION['user_id'];
 
 $stmt = $conn->prepare('SELECT COUNT(*) AS total FROM notifications WHERE user_id = ? AND is_read = 0');
-$stmt->bind_param('i', $bell_user);
-$stmt->execute();
-$bell_unread = (int) $stmt->get_result()->fetch_assoc()['total'];
+$stmt->execute([$bell_user]);
+$bell_unread = (int) $stmt->fetch()['total'];
 
 $stmt = $conn->prepare('SELECT notification_id, type, message, is_read, created_at
                         FROM notifications WHERE user_id = ?
                         ORDER BY created_at DESC, notification_id DESC LIMIT 10');
-$stmt->bind_param('i', $bell_user);
-$stmt->execute();
-$bell_items = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+$stmt->execute([$bell_user]);
+$bell_items = $stmt->fetchAll();
 
 // Database time now: the live updates ask for anything changed after this moment
-$bell_since = $conn->query('SELECT NOW() AS t')->fetch_assoc()['t'];
+$bell_since = $conn->query("SELECT date_trunc('second', LOCALTIMESTAMP) AS t")->fetch()['t'];
 ?>
 <div class="dropdown notif-dropdown" data-notifications data-since="<?= e($bell_since) ?>">
     <button type="button" class="icon-btn notif-bell" data-dropdown-toggle aria-haspopup="true" aria-expanded="false"

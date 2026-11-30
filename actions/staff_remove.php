@@ -17,14 +17,13 @@ $id = (int) post_text('id');
 
 if ($type === 'post') {
     $stmt = $conn->prepare('SELECT post_id FROM posts WHERE post_id = ?');
-    $stmt->bind_param('i', $id);
-    $stmt->execute();
-    if (!$stmt->get_result()->fetch_assoc()) {
+    $stmt->execute([$id]);
+    if (!$stmt->fetch()) {
         set_flash('That post no longer exists.', 'error');
         redirect('student/browse.php');
     }
 
-    $conn->begin_transaction();
+    $conn->beginTransaction();
     staff_remove_post($conn, $id);
     $conn->commit();
 
@@ -34,15 +33,14 @@ if ($type === 'post') {
 
 if ($type === 'reply') {
     $stmt = $conn->prepare('SELECT post_id FROM replies WHERE reply_id = ?');
-    $stmt->bind_param('i', $id);
-    $stmt->execute();
-    $reply = $stmt->get_result()->fetch_assoc();
+    $stmt->execute([$id]);
+    $reply = $stmt->fetch();
     if (!$reply) {
         set_flash('That reply no longer exists.', 'error');
         redirect('student/browse.php');
     }
 
-    $conn->begin_transaction();
+    $conn->beginTransaction();
     staff_remove_reply($conn, $id);
     $conn->commit();
 

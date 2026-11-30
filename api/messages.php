@@ -54,10 +54,9 @@ if ($other_id > 0) {
             OR (sender_id = ? AND receiver_id = ? AND receiver_deleted = 0))
         ORDER BY message_id ASC
         LIMIT 100');
-    $stmt->bind_param('iiiii', $after, $my_id, $other_id, $other_id, $my_id);
-    $stmt->execute();
+    $stmt->execute([$after, $my_id, $other_id, $other_id, $my_id]);
 
-    foreach ($stmt->get_result() as $m) {
+    foreach ($stmt as $m) {
         $response['messages'][] = [
             'id'   => (int) $m['message_id'],
             'html' => render_partial(__DIR__ . '/../includes/message_bubble.php', ['m' => $m, 'my_id' => $my_id]),

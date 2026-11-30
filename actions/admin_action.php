@@ -16,9 +16,8 @@ $report_id = (int) post_text('report_id');
 $action = post_text('action');
 
 $stmt = $conn->prepare('SELECT report_id, reported_post_id, reported_reply_id, status FROM reports WHERE report_id = ?');
-$stmt->bind_param('i', $report_id);
-$stmt->execute();
-$report = $stmt->get_result()->fetch_assoc();
+$stmt->execute([$report_id]);
+$report = $stmt->fetch();
 
 if (!$report) {
     set_flash('That report does not exist.', 'error');
@@ -32,8 +31,7 @@ if ($report['status'] !== 'Pending') {
 // ---------- Dismiss ----------
 if ($action === 'dismiss') {
     $stmt = $conn->prepare("UPDATE reports SET status = 'Dismissed' WHERE report_id = ?");
-    $stmt->bind_param('i', $report_id);
-    $stmt->execute();
+    $stmt->execute([$report_id]);
 
     set_flash('Report dismissed. The content was left as it is.');
     redirect('admin/dashboard.php');
@@ -41,7 +39,7 @@ if ($action === 'dismiss') {
 
 // ---------- Remove ----------
 if ($action === 'remove') {
-    $conn->begin_transaction();
+    $conn->beginTransaction();
 
     // These helpers also close every other pending report about the same content
     if ($report['reported_post_id'] !== null) {
