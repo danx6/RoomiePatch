@@ -25,3 +25,6 @@ docker-compose.yml
 Dockerfile
 .dockerignore
 .env.example
+
+# Terraform files are not part of the app
+infra

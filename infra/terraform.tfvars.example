@@ -1,0 +1,5 @@
+# Copy this file to terraform.tfvars and fill in your subscription ID.
+# Find it with:  az account show --query id -o tsv
+# terraform.tfvars is git-ignored.
+
+subscription_id = "00000000-0000-0000-0000-000000000000"
