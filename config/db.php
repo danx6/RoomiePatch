@@ -13,6 +13,15 @@ if (is_file(__DIR__ . '/db.local.php')) {
     require __DIR__ . '/db.local.php';
 }
 
+// Docker: settings from environment variables (see docker-compose.yml) win over the ones above.
+// Without Docker (e.g. Laragon) these variables are not set, so nothing changes.
+// (getenv() returns false when a variable is not set; "?:" then keeps the value above.)
+$db_host = getenv('DB_HOST') ?: $db_host;
+$db_port = getenv('DB_PORT') ?: $db_port;
+$db_name = getenv('DB_NAME') ?: $db_name;
+$db_user = getenv('DB_USER') ?: $db_user;
+$db_pass = getenv('DB_PASSWORD') ?: $db_pass;
+
 // Use Malaysia time (UTC+8) in both PHP and PostgreSQL so timestamps match.
 date_default_timezone_set('Asia/Kuala_Lumpur');
 

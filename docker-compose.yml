@@ -1,0 +1,71 @@
+# RoomiePatch local development: 3 containers.
+#   Browser -> nginx (port 8080) -> php (PHP-FPM, port 9000) -> db (PostgreSQL, port 5432)
+# Only nginx is reachable from your computer. php and db talk on Docker's internal network.
+# Settings come from the .env file next to this one (copy .env.example to .env first).
+
+# Project name: containers are called roomiepatch-nginx-1 etc., the volume roomiepatch_pgdata
+name: roomiepatch
+
+services:
+
+  # PostgreSQL database, separate from any PostgreSQL installed on Windows
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      TZ: Asia/Kuala_Lumpur
+    volumes:
+      # Database files live in a named volume, so data survives stopping and restarting
+      - pgdata:/var/lib/postgresql/data
+      # Runs once, only when the volume is empty: creates the tables and demo data
+      - ./database/roomiepatch.sql:/docker-entrypoint-initdb.d/01-roomiepatch.sql:ro
+    healthcheck:
+      # Healthy = PostgreSQL accepts connections to our database
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    restart: unless-stopped
+
+  # PHP-FPM: runs the PHP files (built from the Dockerfile in this folder)
+  php:
+    build: .
+    environment:
+      # Read by config/db.php. "db" is the database container's name on the internal network.
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_NAME: ${POSTGRES_DB}
+      DB_USER: ${POSTGRES_USER}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      # Your project folder, live: edit code on Windows and refresh the browser
+      - ./:/var/www/roomiepatch
+    depends_on:
+      db:
+        condition: service_healthy   # start only after PostgreSQL is ready
+    healthcheck:
+      # Healthy = PHP-FPM is listening on port 9000
+      test: ["CMD", "php", "-r", "exit(@fsockopen('127.0.0.1', 9000) ? 0 : 1);"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  # Nginx: the only container you open in the browser
+  nginx:
+    image: nginx:1.27-alpine
+    ports:
+      - "${APP_PORT:-8080}:80"   # http://localhost:8080 on your computer -> port 80 in the container
+    volumes:
+      - ./:/var/www/roomiepatch:ro   # same files as php, read-only (Nginx only serves them)
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      php:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  pgdata:   # named volume for the database files

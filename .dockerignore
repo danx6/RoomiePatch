@@ -1,0 +1,27 @@
+# Files Docker leaves out when building the PHP image (smaller image, no secrets inside it)
+
+# Git history and editor files
+.git
+.gitignore
+.vscode
+.idea
+
+# Secrets: local passwords never go into an image
+.env
+config/db.local.php
+
+# Images users uploaded (keep the folders and the demo screenshots)
+uploads/posts/*
+uploads/messages/*
+!uploads/posts/.gitkeep
+!uploads/messages/.gitkeep
+!uploads/posts/demo-*.png
+
+# Not needed to run the app
+docs
+README.md
+LICENSE
+docker-compose.yml
+Dockerfile
+.dockerignore
+.env.example

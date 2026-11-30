@@ -16,3 +16,6 @@ desktop.ini
 
 # Local database password (see config/db.php)
 config/db.local.php
+
+# Docker settings with your local password (see .env.example)
+.env
