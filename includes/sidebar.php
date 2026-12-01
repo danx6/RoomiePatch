@@ -51,8 +51,9 @@ function nav_link($key, $href, $icon_name, $label, $active, $badge = null)
     <div class="nav-group">
         <h2 class="nav-heading">Categories</h2>
         <?php
-        $categories = $conn->query('SELECT category_id, category_name FROM categories ORDER BY category_id');
-        while ($cat = $categories->fetch()):
+        // Own variable name: pages such as create_post.php use $categories for their form
+        $nav_categories = $conn->query('SELECT category_id, category_name FROM categories ORDER BY category_id');
+        while ($cat = $nav_categories->fetch()):
         ?>
             <a class="nav-link nav-link-plain" href="<?= BASE_URL ?>student/browse.php?category=<?= (int) $cat['category_id'] ?>">
                 <?= e($cat['category_name']) ?>
