@@ -1,0 +1,60 @@
+# Netdata: monitoring for the RoomiePatch server. Separate from the app (its own Compose project).
+#   cd /opt/netdata && docker compose up -d
+# Dashboard only on the VM itself: http://127.0.0.1:19999 (use an SSH tunnel from your PC).
+
+name: netdata
+
+services:
+  netdata:
+    image: netdata/netdata:stable
+    container_name: netdata
+    hostname: roomiepatch-server     # name shown in the dashboard
+    restart: unless-stopped          # starts again after a reboot
+
+    # Host network: Netdata sees the VM's real network interfaces.
+    # netdata.conf makes it listen on 127.0.0.1 only, so nothing outside the VM can reach it.
+    network_mode: host
+    # Host process list (for the "Applications" / processes charts)
+    pid: host
+
+    # Permissions Netdata needs to read host metrics (from Netdata's own Docker instructions):
+    #   SYS_PTRACE: read details of other processes; SYS_ADMIN: disk/cgroup information.
+    # Not "privileged": it gets only these two extra permissions.
+    cap_add:
+      - SYS_PTRACE
+      - SYS_ADMIN
+    security_opt:
+      - apparmor=unconfined          # Ubuntu's default AppArmor profile blocks some /proc reads
+
+    environment:
+      DO_NOT_TRACK: "1"              # no anonymous usage statistics sent to Netdata
+
+    volumes:
+      # Our settings (localhost only, low resource use)
+      - ./netdata.conf:/etc/netdata/netdata.conf:ro
+      # Turns off probes that would try to log in to the production database (see go.d.conf)
+      - ./go.d.conf:/etc/netdata/go.d.conf:ro
+      # Netdata's own data, kept across restarts and updates
+      - netdatalib:/var/lib/netdata
+      - netdatacache:/var/cache/netdata
+      # The host, read-only: CPU, memory, disks, network, processes, logs
+      - /:/host/root:ro,rslave
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /etc/passwd:/host/etc/passwd:ro
+      - /etc/group:/host/etc/group:ro
+      - /etc/os-release:/host/etc/os-release:ro
+      - /etc/localtime:/etc/localtime:ro
+      - /var/log:/host/var/log:ro
+      # Docker: lets Netdata name the RoomiePatch containers in its charts.
+      # Note: ":ro" stops file changes, not Docker API calls. Safe here only because
+      # Netdata is reachable from the VM itself and nowhere else.
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+
+    # Keep Netdata from ever using much of this small VM
+    mem_limit: 512m
+    cpus: 0.5
+
+volumes:
+  netdatalib:
+  netdatacache:

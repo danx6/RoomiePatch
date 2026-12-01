@@ -26,5 +26,6 @@ Dockerfile
 .dockerignore
 .env.example
 
-# Terraform files are not part of the app
+# Terraform and monitoring files are not part of the app
 infra
+infrastructure

@@ -73,8 +73,12 @@ RoomiePatch/
 │   └── js/         main.js, live.js
 ├── config/         Database connection (db.php, password in db.local.php)
 ├── database/       roomiepatch.sql (PostgreSQL tables and demo data)
+├── docker/         Nginx and PHP settings for the Docker containers
 ├── docs/           Screenshots for this README
 ├── includes/       Shared parts: login check, header, sidebar, icons, helpers
+├── infra/          Terraform for the Azure VM and its network
+├── infrastructure/
+│   └── monitoring/netdata/   Netdata server monitoring (separate Compose project)
 ├── student/        Student pages: browse, posts, messages, meetups, repository
 ├── uploads/        Images uploaded by users
 ├── index.php
@@ -92,6 +96,7 @@ Production URL: https://roomiepatch.my
 - Backend: PHP 8.3 with PHP-FPM
 - Database: PostgreSQL
 - SSL/TLS: Let's Encrypt (Certbot)
+- Monitoring: Netdata, private dashboard through an SSH tunnel (see `infrastructure/monitoring/netdata/`)
 
 ## License
 
