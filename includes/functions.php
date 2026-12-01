@@ -5,6 +5,9 @@
 // The live server serves the app at the domain root, so it sets APP_BASE_URL=/ (see docker-compose.prod.yml).
 define('BASE_URL', getenv('APP_BASE_URL') ?: '/roomiepatch/');
 
+// Uploaded images: local folder or Azure Blob Storage
+require_once __DIR__ . '/storage.php';
+
 // Link to a CSS/JS file with its last-changed time added, e.g. assets/js/main.js?v=1731100000
 // so browsers load the new version after the file changes instead of an old cached copy.
 function asset($path)
@@ -190,10 +193,7 @@ function delete_conversation($conn, $my_id, $other_id)
     $stmt = $conn->prepare("SELECT image_path FROM messages WHERE image_path IS NOT NULL AND $both_sides");
     $stmt->execute([$my_id, $other_id, $other_id, $my_id]);
     foreach ($stmt as $row) {
-        $file = __DIR__ . '/../uploads/messages/' . basename($row['image_path']);
-        if (is_file($file)) {
-            unlink($file);
-        }
+        storage_delete('messages', basename($row['image_path']));
     }
     $stmt = $conn->prepare("DELETE FROM messages WHERE $both_sides");
     $stmt->execute([$my_id, $other_id, $other_id, $my_id]);
@@ -245,7 +245,11 @@ function send_direct_message($conn, $my_id, $my_name, $receiver_id, $content)
         return ['error' => 'Write a message or attach an image.'];
     }
 
-    $image_path = $images ? save_image($images[0], 'uploads/messages') : null;
+    try {
+        $image_path = $images ? save_image($images[0], 'uploads/messages') : null;
+    } catch (RuntimeException $e) {
+        return ['error' => 'Your image could not be uploaded right now. Please try again.'];
+    }
     $content_to_save = $content === '' ? null : $content;
 
     $stmt = $conn->prepare('INSERT INTO messages (sender_id, receiver_id, content, image_path) VALUES (?, ?, ?, ?) RETURNING message_id');
@@ -338,14 +342,11 @@ function add_notification($conn, $user_id, $type, $message, $link)
 // Used when a student deletes their own post, and later by admin moderation.
 function delete_post($conn, $post_id)
 {
-    // 1. Remove the image files from the uploads folder
+    // 1. Remove the image files (uploads folder or Blob Storage, see includes/storage.php)
     $stmt = $conn->prepare('SELECT image_path FROM post_images WHERE post_id = ?');
     $stmt->execute([$post_id]);
     foreach ($stmt as $image) {
-        $file = __DIR__ . '/../uploads/posts/' . basename($image['image_path']);
-        if (is_file($file)) {
-            unlink($file);
-        }
+        storage_delete('posts', basename($image['image_path']));
     }
 
     // 2. Remove notifications that point to this post (they would lead nowhere)
@@ -753,13 +754,11 @@ function check_image_uploads($field, $max_count, &$error)
     return $images;
 }
 
-// Move one checked image into an uploads folder with a random, safe file name.
-// $folder is relative to the project, e.g. 'uploads/posts'. Returns the new file name.
+// Store one checked image with a random, safe file name (uploads folder or Blob Storage).
+// $folder is 'uploads/posts' or 'uploads/messages'. Returns the new file name.
 function save_image($image, $folder)
 {
-    $file_name = bin2hex(random_bytes(16)) . '.' . $image['ext'];
-    move_uploaded_file($image['tmp_name'], __DIR__ . '/../' . $folder . '/' . $file_name);
-    return $file_name;
+    return storage_put(basename($folder), $image['tmp_name'], $image['ext']);
 }
 
 // Device / OS choices. Must match the ENUM in the posts table.

@@ -72,17 +72,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     // ---------- Save ----------
     if (!$errors) {
+        // Store the image files first. If storage fails, nothing is saved and the form shows an error.
+        $file_names = [];
+        try {
+            foreach ($images as $image) {
+                $file_names[] = save_image($image, 'uploads/posts');
+            }
+        } catch (RuntimeException $e) {
+            foreach ($file_names as $stored) {
+                storage_delete('posts', $stored);
+            }
+            $errors['images'] = 'Your images could not be uploaded right now. Please try again.';
+        }
+    }
+
+    if (!$errors) {
+        // The post and its image rows are saved together (all or nothing).
+        $conn->beginTransaction();
         // Status is not taken from the form: new posts always start as Open.
         $stmt = $conn->prepare("INSERT INTO posts (user_id, title, description, category_id, device_os, tags, status) VALUES (?, ?, ?, ?, ?, ?, 'Open') RETURNING post_id");
         $stmt->execute([$_SESSION['user_id'], $title, $description, $category, $device, $tags_to_save]);
         $post_id = (int) $stmt->fetchColumn();
 
-        // Save each image file, then remember its file name in post_images
+        // Remember each stored file name in post_images
         $stmt = $conn->prepare('INSERT INTO post_images (post_id, image_path) VALUES (?, ?)');
-        foreach ($images as $image) {
-            $file_name = save_image($image, 'uploads/posts');
+        foreach ($file_names as $file_name) {
             $stmt->execute([$post_id, $file_name]);
         }
+        $conn->commit();
 
         set_flash('Your question was posted. Other students can now reply to it.');
         redirect('student/post.php?id=' . $post_id);

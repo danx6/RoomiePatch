@@ -103,8 +103,8 @@ include '../includes/header.php';
             <?php if ($images): ?>
                 <div class="thread-images">
                     <?php foreach ($images as $image): ?>
-                        <a href="<?= BASE_URL ?>uploads/posts/<?= e($image['image_path']) ?>" data-lightbox title="Enlarge image">
-                            <img src="<?= BASE_URL ?>uploads/posts/<?= e($image['image_path']) ?>" alt="Image attached to the question" loading="lazy">
+                        <a href="<?= e(upload_url('posts', $image['image_path'])) ?>" data-lightbox title="Enlarge image">
+                            <img src="<?= e(upload_url('posts', $image['image_path'])) ?>" alt="Image attached to the question" loading="lazy">
                         </a>
                     <?php endforeach; ?>
                 </div>

@@ -7,8 +7,8 @@ $mine = (int) $m['sender_id'] === (int) $my_id;
 <div class="bubble-row<?= $mine ? ' mine' : '' ?>" data-message-id="<?= (int) $m['message_id'] ?>">
     <div class="bubble">
         <?php if ($m['image_path'] !== null): ?>
-            <a href="<?= BASE_URL ?>uploads/messages/<?= e($m['image_path']) ?>" data-lightbox title="Enlarge image">
-                <img src="<?= BASE_URL ?>uploads/messages/<?= e($m['image_path']) ?>" alt="Image sent in chat" loading="lazy">
+            <a href="<?= e(upload_url('messages', $m['image_path'])) ?>" data-lightbox title="Enlarge image">
+                <img src="<?= e(upload_url('messages', $m['image_path'])) ?>" alt="Image sent in chat" loading="lazy">
             </a>
         <?php endif; ?>
         <?php if ($m['content'] !== null && $m['content'] !== ''): ?>

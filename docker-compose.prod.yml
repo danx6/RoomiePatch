@@ -6,6 +6,19 @@
 services:
 
   php:
+    # Database and upload storage. Values come from the server's .env:
+    #   Azure Database for PostgreSQL + Azure Blob Storage when DB_HOST / UPLOAD_STORAGE are set there,
+    #   otherwise the local "db" container and the uploads folder (the rollback setup).
+    environment:
+      DB_HOST: ${DB_HOST:-db}
+      DB_NAME: ${DB_NAME:-${POSTGRES_DB}}
+      DB_USER: ${DB_USER:-${POSTGRES_USER}}
+      DB_PASSWORD: ${DB_PASSWORD:-${POSTGRES_PASSWORD}}
+      DB_SSLMODE: ${DB_SSLMODE:-}
+      DB_SSLROOTCERT: ${DB_SSLROOTCERT:-}
+      UPLOAD_STORAGE: ${UPLOAD_STORAGE:-local}
+      AZURE_STORAGE_ACCOUNT: ${AZURE_STORAGE_ACCOUNT:-}
+      AZURE_STORAGE_CONTAINER: ${AZURE_STORAGE_CONTAINER:-uploads}
     volumes: !override
       # Code is read-only in production; only the uploads folder can be written
       - ./:/var/www/roomiepatch:ro

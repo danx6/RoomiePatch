@@ -25,7 +25,17 @@ $db_pass = getenv('DB_PASSWORD') ?: $db_pass;
 // Use Malaysia time (UTC+8) in both PHP and PostgreSQL so timestamps match.
 date_default_timezone_set('Asia/Kuala_Lumpur');
 
-$conn = new PDO("pgsql:host=$db_host;port=$db_port;dbname=$db_name", $db_user, $db_pass, [
+// Encrypted connection (Azure Database for PostgreSQL): DB_SSLMODE=verify-full checks the
+// server certificate against DB_SSLROOTCERT. Not set locally, so nothing changes there.
+$dsn = "pgsql:host=$db_host;port=$db_port;dbname=$db_name";
+if (getenv('DB_SSLMODE')) {
+    $dsn .= ';sslmode=' . getenv('DB_SSLMODE');
+}
+if (getenv('DB_SSLROOTCERT')) {
+    $dsn .= ';sslrootcert=' . getenv('DB_SSLROOTCERT');
+}
+
+$conn = new PDO($dsn, $db_user, $db_pass, [
     PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,  // throw errors instead of failing silently
     PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,        // rows come back as ['column' => value]
     PDO::ATTR_EMULATE_PREPARES   => false,                   // real prepared statements
