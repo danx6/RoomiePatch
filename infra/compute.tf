@@ -39,6 +39,13 @@ resource "azurerm_linux_virtual_machine" "main" {
     version   = "latest"
   }
 
+  # System-assigned managed identity (enabled in the portal, Dec 2026). The VM uses it to
+  # reach Blob Storage without keys (see storage.tf). Removing this block would delete the
+  # identity and break that access, so it must stay.
+  identity {
+    type = "SystemAssigned"
+  }
+
   # Trusted Launch security (chosen when the VM was created)
   secure_boot_enabled = true
   vtpm_enabled        = true

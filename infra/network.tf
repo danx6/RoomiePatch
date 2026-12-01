@@ -37,6 +37,29 @@ resource "azurerm_subnet" "main" {
   }
 }
 
+# Subnet for Azure Database for PostgreSQL (private access). Delegated to the PostgreSQL
+# service, which places the database server's private IP (172.16.1.4) here.
+resource "azurerm_subnet" "postgresql" {
+  name                            = "snet-postgresql"
+  resource_group_name             = azurerm_resource_group.main.name
+  virtual_network_name            = azurerm_virtual_network.main.name
+  address_prefixes                = ["172.16.1.0/24"]
+  default_outbound_access_enabled = false
+  service_endpoints               = ["Microsoft.Storage"]
+
+  delegation {
+    name = "Microsoft.DBforPostgreSQL/flexibleServers"
+    service_delegation {
+      name    = "Microsoft.DBforPostgreSQL/flexibleServers"
+      actions = ["Microsoft.Network/virtualNetworks/subnets/join/action"]
+    }
+  }
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
 # Firewall rules (NSG): which ports the internet may reach on the VM
 resource "azurerm_network_security_group" "main" {
   name                = "roomiepatch-server-nsg"
@@ -77,6 +100,10 @@ resource "azurerm_network_security_group" "main" {
     destination_port_range     = "22"
     source_address_prefix      = "*"
     destination_address_prefix = "*"
+  }
+
+  lifecycle {
+    prevent_destroy = true
   }
 }
 
