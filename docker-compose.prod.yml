@@ -5,7 +5,15 @@
 
 services:
 
+  # Production uses Azure Database for PostgreSQL, so the local "db" container is not started.
+  # It is only available on demand (e.g. to restore a backup locally):
+  #   docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile local-db up -d db
+  db:
+    profiles: ["local-db"]
+
   php:
+    # Do not wait for the local "db" container (production uses Azure PostgreSQL)
+    depends_on: !reset []
     # Database and upload storage. Values come from the server's .env:
     #   Azure Database for PostgreSQL + Azure Blob Storage when DB_HOST / UPLOAD_STORAGE are set there,
     #   otherwise the local "db" container and the uploads folder (the rollback setup).
