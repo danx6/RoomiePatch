@@ -76,7 +76,6 @@ RoomiePatch/
 ├── docker/         Nginx and PHP settings for the Docker containers
 ├── docs/           Screenshots for this README
 ├── includes/       Shared parts: login check, header, sidebar, icons, helpers
-├── infra/          Terraform for the Azure VM and its network
 ├── infrastructure/
 │   └── monitoring/netdata/   Netdata server monitoring (separate Compose project)
 ├── student/        Student pages: browse, posts, messages, meetups, repository

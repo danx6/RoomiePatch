@@ -20,10 +20,3 @@ config/db.local.php
 # Docker settings with your local password (see .env.example)
 .env
 
-# Terraform: downloaded plugins, state (records real Azure IDs and settings) and your values
-infra/.terraform/
-infra/*.tfstate
-infra/*.tfstate.*
-infra/*.tfvars
-infra/crash.log
-infra/*.tfplan
