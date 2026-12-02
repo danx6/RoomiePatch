@@ -63,11 +63,12 @@ Closing the SSH window closes the tunnel.
 | Remove completely (deletes only `netdata_netdatalib` and `netdata_netdatacache`) | `docker compose down -v` |
 | Check it only listens on localhost | `sudo ss -ltnp \| grep 19999` (expect `127.0.0.1:19999`) |
 
-None of these affect RoomiePatch. **Never run `docker compose down -v` in `/opt/roomiepatch`**:
-there it deletes the production database volume `roomiepatch_pgdata`.
+None of these affect RoomiePatch. The production database is Azure PostgreSQL and the uploads
+are in Azure Blob Storage, so nothing on this VM holds the app's data.
 
 ## What is not collected
 
 Nginx request counts, PHP-FPM worker statistics and PostgreSQL query statistics need a status
 page or a monitoring database login in the production configuration. Per-container CPU, memory,
-network and disk I/O for `roomiepatch-nginx-1`, `-php-1` and `-db-1` are collected.
+network and disk I/O for `roomiepatch-nginx-1` and `roomiepatch-php-1` are collected.
+Database metrics (CPU, storage, connections) are in the Azure portal: `roomiepatch-db` → Monitoring → Metrics.
