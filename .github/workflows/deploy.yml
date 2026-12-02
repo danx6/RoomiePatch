@@ -1,0 +1,94 @@
+# CI/CD for RoomiePatch
+#
+# On every push to main:
+#   1. ci     - checks PHP syntax and that the PHP Docker image builds
+#   2. deploy - only if ci passed AND the repository variable DEPLOY_ENABLED is "true":
+#               SSH to the Azure VM, git pull, rebuild/restart only what changed, health check
+#
+# Secrets used (Settings > Secrets and variables > Actions > Secrets):
+#   SSH_HOST         VM public IP
+#   SSH_USER         VM user (azureuser)
+#   SSH_PRIVATE_KEY  private key that is allowed to log in to the VM
+#   SSH_KNOWN_HOSTS  the VM's SSH host key line(s), so we only connect to the real VM
+# Variable used (same page > Variables):
+#   DEPLOY_ENABLED   set to true to turn on deployment (anything else = CI only)
+
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: # "Run workflow" button in the Actions tab
+
+# Never run two deployments at the same time
+concurrency: deploy-production
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up PHP 8.3 (same version as the server)
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+
+      - name: Check PHP syntax
+        run: find . -name "*.php" -not -path "./.git/*" -print0 | xargs -0 -n1 php -l
+
+      - name: Check the PHP Docker image builds
+        run: docker build -t roomiepatch-php:ci .
+
+  deploy:
+    needs: ci
+    if: vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Set up SSH key
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/deploy_key
+          echo "${{ secrets.SSH_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/deploy_key
+
+      - name: Deploy on the VM
+        run: |
+          ssh -i ~/.ssh/deploy_key ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }} 'bash -s' <<'EOF'
+          set -e
+          cd /opt/roomiepatch
+          C="docker compose -f docker-compose.yml -f docker-compose.prod.yml"
+
+          OLD=$(git rev-parse HEAD)
+          git pull --ff-only origin main
+          NEW=$(git rev-parse HEAD)
+          CHANGED=$(git diff --name-only "$OLD" "$NEW")
+          echo "Deployed $OLD -> $NEW"
+          echo "Changed files:"; echo "${CHANGED:-  (none)}"
+
+          # PHP code is mounted into the container, so code changes are live after git pull.
+          # Only container settings need a rebuild or restart:
+          if echo "$CHANGED" | grep -qE '^(Dockerfile|\.dockerignore|docker/php/)'; then
+            echo "PHP image settings changed: rebuilding php"
+            $C up -d --build php
+          fi
+          if echo "$CHANGED" | grep -qE '^docker-compose'; then
+            echo "Compose files changed: applying them"
+            $C up -d
+          fi
+          if echo "$CHANGED" | grep -qE '^docker/nginx/'; then
+            echo "Nginx config changed: testing it, then restarting nginx"
+            $C run --rm --no-deps -T nginx nginx -t
+            $C up -d --force-recreate --no-deps nginx
+          fi
+
+          $C ps
+          EOF
+
+      - name: Health check
+        run: curl -fsS -o /dev/null --retry 6 --retry-delay 5 --retry-all-errors https://roomiepatch.my/login.php && echo "Website is up"
+
+      - name: Remove SSH key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key
