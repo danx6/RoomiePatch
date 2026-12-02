@@ -48,7 +48,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Hello - RoomiePatch</title>
+    <title>Log in - RoomiePatch</title>
     <?php include 'includes/theme_head.php'; ?>
     <link rel="icon" type="image/png" href="<?= asset('assets/img/logo.png') ?>">
     <link rel="stylesheet" href="<?= asset('assets/css/style.css') ?>">
@@ -66,7 +66,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <span>RoomiePatch</span>
             </span>
 
-            <h1>Hello</h1>
+            <h1>Log in</h1>
             <p class="subtitle">Use your Matric ID or Staff ID.</p>
 
             <?php if ($error !== ''): ?>
@@ -86,7 +86,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                            autocomplete="current-password" required>
                 </div>
 
-                <button type="submit" class="btn btn-primary btn-block">Hello</button>
+                <button type="submit" class="btn btn-primary btn-block">Log in</button>
             </form>
 
             <p class="login-hint">Accounts are provided by the university. There is no sign-up.</p>
